@@ -11,7 +11,7 @@ A post-apocalyptic 3D first-person shooter written in **Rust + Bevy 0.20**. You 
 | ![Bunker](docs/screens/bunker_3.png) | ![Datacenter](docs/screens/datacenter_3.png) |
 | ![City](docs/screens/city_3.png) | ![Jesse in her cage](docs/screens/jesse.png) |
 
-Current build (v0.1.1, Linux/AMD, raster). Work in progress: improved, but not yet fully photoreal.
+Current build (v0.1.2, Linux/AMD, raster). Work in progress: improved, but not yet fully photoreal.
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ Current build (v0.1.1, Linux/AMD, raster). Work in progress: improved, but not y
 | Look | PBR textures (CC0), HDRI skies, SSAO, TAA, bloom, volumetric fog, depth of field, film grain, colour grading, AgX tonemap; bunker decals and wet floors, datacenter planar reflections, gutted burning city, fur-shell rats, a bigger Pete |
 | Ray tracing | `--rt` (Bevy **Solari**) is **experimental and currently renders incorrectly**; use the default raster renderer. See [docs/running.md](docs/running.md) |
 | Levels | The Glowing Wastes (desert), Vault 11-Brie (bunker), Gouda-Mind Datacenter, Downtown Cheddar City, Mouldor: Mount Cheddoom (volcano finale) |
-| Status | Early, playable prototype (v0.1.1 pre-release, Linux only). Tested on Linux (AMD). **Windows 11 and NVIDIA are untested so far** |
+| Status | Early, playable prototype (v0.1.2 pre-release, Linux only). Tested on Linux (AMD). **Windows 11 and NVIDIA are untested so far** |
 | Site | https://bsommers.github.io/cheesemageddon/ |
 | Assets | https://github.com/bsommers/cheesemageddon-assets |
 
