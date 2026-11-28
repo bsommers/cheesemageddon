@@ -1,0 +1,6 @@
+flowchart LR
+  A[main.rs wgpu features] --> B{--rt and GPU supports?}
+  B -- yes --> C[Solari ray-traced GI]
+  B -- no --> D[Raster PBR: SSAO, TAA, bloom, vol. fog]
+  E[HDRI cubemap + LookPreset] --> C
+  E --> D

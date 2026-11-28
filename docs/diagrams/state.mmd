@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Boot
+    Boot --> Menu: after 1s
+    Menu --> Playing: 1-4 / Enter (or --level)
+    Playing --> Paused: Esc
+    Paused --> Playing: Esc
+    Playing --> Playing: LevelComplete (next level)
+    Playing --> Won: last level complete
+    Playing --> Lost: hp <= 0 or radiation >= 100
+    Lost --> Playing: R
+    Lost --> Menu: Esc
+    Won --> Menu: Enter / Space

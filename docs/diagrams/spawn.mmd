@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant F as flow
+    participant L as level plugin
+    participant S as LevelSpec
+    participant E as entity plugins
+    F->>L: OnEnter(Playing) SpawnSet::Level
+    L->>S: spawns, zones, boss_pos
+    L-->>F: LevelEntity-tagged world + Solid AABBs
+    F->>E: SpawnSet::Entities
+    E->>S: read spawns
+    E-->>F: Player, Enemies, Boss, Jesse, Cheese, Fatniss
+    F->>F: SpawnSet::Post (end_fresh)

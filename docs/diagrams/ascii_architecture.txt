@@ -1,0 +1,17 @@
+
+            +---------------- main.rs ----------------+
+            | DefaultPlugins + wgpu features (Solari) |
+            +----------------------+------------------+
+                                   |
+  +--------+  +---------+  +-------v------+  +-------+  +-------+
+  | flow   |  | render  |  |   core.rs    |  | audio |  |  ui   |
+  | states |  | look,RT |  | states, msgs |  | sfx   |  | menu  |
+  +---+----+  +----+----+  | LevelSpec    |  +---^---+  | hud   |
+      |            |       +-------^------+      |      +---^---+
+      |            |               |             |          |
+ +----v------------v---------------+-------------+----------+----+
+ | levels: desert bunker datacenter city  --> fill LevelSpec      |
+ | entities: player enemies boss jesse cheese fatniss <- LevelSpec|
+ +----------------------------------------------------------------+
+   messages: DamageEnemy DamagePlayer EnemyKilled CheesePicked
+             JesseRescued LevelComplete PlaySfx

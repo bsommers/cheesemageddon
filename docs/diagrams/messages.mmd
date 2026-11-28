@@ -1,0 +1,11 @@
+flowchart LR
+  Player -- hitscan --> DamageEnemy
+  Fatniss -- arrows --> DamageEnemy
+  DamageEnemy --> Enemies
+  DamageEnemy --> Boss
+  Enemies -- EnemyKilled --> Cheese
+  Boss -- EnemyKilled/LevelComplete --> Flow
+  Jesse -- JesseRescued/LevelComplete --> Flow
+  Enemies -- DamagePlayer --> Player
+  Cheese -- CheesePicked + radiation --> Player
+  Player -- PlaySfx --> Audio
