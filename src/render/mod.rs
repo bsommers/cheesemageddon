@@ -116,19 +116,19 @@ impl LookPreset {
             sun_color: Color::srgb(1.0, 0.64, 0.34),
             illuminance: 75_000.0,
             sky_sun_gain: 300.0,
-            sky_tint: Vec3::new(1.9, 1.0, 0.55),
+            sky_tint: Vec3::new(1.2, 1.0, 0.95),
             ambient: Color::srgb(0.55, 0.6, 0.72),
             fog_color: Color::srgb(0.8, 0.58, 0.42),
-            fog_density: 0.0022,
-            exposure: 13.6,
+            fog_density: 0.0015,
+            exposure: 13.9,
             sky_hdr: Some("textures/sky/wasteland_sunset.hdr"),
             sky_yaw: 0.0,
-            sky_brightness: 6500.0,
+            sky_brightness: 4200.0,
             env_intensity: 3600.0,
             sun_from_sky: false,
             ambient_brightness: 15.0,
-            saturation: 1.0,
-            contrast: 1.15,
+            saturation: 1.03,
+            contrast: 1.2,
             temperature: 0.0,
             ..Self::neutral()
         }
@@ -176,11 +176,11 @@ impl LookPreset {
             sun_color: Color::srgb(1.0, 0.58, 0.28),
             illuminance: 70_000.0,
             sky_sun_gain: 250.0,
-            sky_tint: Vec3::new(1.7, 0.95, 0.6),
+            sky_tint: Vec3::new(1.45, 0.98, 0.72),
             ambient: Color::srgb(0.45, 0.55, 0.8),
             fog_color: Color::srgb(0.33, 0.38, 0.47),
             fog_density: 0.0042,
-            exposure: 14.0,
+            exposure: 13.7,
             sky_hdr: Some("textures/sky/overcast_city.hdr"),
             sky_brightness: 5200.0,
             env_intensity: 3600.0,
@@ -319,7 +319,7 @@ fn post_tune(l: LevelId, p: &mut LookPreset) {
         LevelId::Desert => { p.temperature = 0.04; p.tint = 0.02; p.shadow_gamma = 1.1; p.highlight_gain = 0.96; p.grain = 0.018; p.dof_aperture = 1.5; }
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
-        LevelId::City => { p.temperature = -0.08; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
+        LevelId::City => { p.temperature = -0.13; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
     }
 }
 
