@@ -3,6 +3,198 @@
   "generated_by": "tools/fetch_textures.mjs",
   "entries": [
     {
+      "name": "sand_gravel",
+      "biome": "desert",
+      "slug": "gravelly_sand",
+      "source": "https://polyhaven.com/a/gravelly_sand",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/sand_gravel_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_diff_1k.jpg",
+          "size": 1062525
+        },
+        {
+          "file": "assets/textures/desert/sand_gravel_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_nor_gl_1k.jpg",
+          "size": 1387739
+        },
+        {
+          "file": "assets/textures/desert/sand_gravel_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_rough_1k.jpg",
+          "size": 419895
+        }
+      ]
+    },
+    {
+      "name": "mud_cracked",
+      "biome": "desert",
+      "slug": "mud_cracked_dry_03",
+      "source": "https://polyhaven.com/a/mud_cracked_dry_03",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/mud_cracked_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_diff_1k.jpg",
+          "size": 974865
+        },
+        {
+          "file": "assets/textures/desert/mud_cracked_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_nor_gl_1k.jpg",
+          "size": 1292317
+        },
+        {
+          "file": "assets/textures/desert/mud_cracked_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_rough_1k.jpg",
+          "size": 446706
+        }
+      ]
+    },
+    {
+      "name": "rock_dry",
+      "biome": "desert",
+      "slug": "dry_riverbed_rock",
+      "source": "https://polyhaven.com/a/dry_riverbed_rock",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/rock_dry_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_riverbed_rock/dry_riverbed_rock_diff_1k.jpg",
+          "size": 1099450
+        },
+        {
+          "file": "assets/textures/desert/rock_dry_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_riverbed_rock/dry_riverbed_rock_nor_gl_1k.jpg",
+          "size": 1021996
+        },
+        {
+          "file": "assets/textures/desert/rock_dry_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_riverbed_rock/dry_riverbed_rock_rough_1k.jpg",
+          "size": 676952
+        }
+      ]
+    },
+    {
+      "name": "asphalt_cracked2",
+      "biome": "city",
+      "slug": "asphalt_02",
+      "source": "https://polyhaven.com/a/asphalt_02",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/asphalt_cracked2_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+          "size": 731707
+        },
+        {
+          "file": "assets/textures/city/asphalt_cracked2_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+          "size": 1240122
+        },
+        {
+          "file": "assets/textures/city/asphalt_cracked2_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg",
+          "size": 544032
+        }
+      ]
+    },
+    {
+      "name": "sidewalk_slabs",
+      "biome": "city",
+      "slug": "concrete_pavers_02",
+      "source": "https://polyhaven.com/a/concrete_pavers_02",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/sidewalk_slabs_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers_02/concrete_pavers_02_diff_1k.jpg",
+          "size": 699805
+        },
+        {
+          "file": "assets/textures/city/sidewalk_slabs_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers_02/concrete_pavers_02_nor_gl_1k.jpg",
+          "size": 704346
+        },
+        {
+          "file": "assets/textures/city/sidewalk_slabs_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers_02/concrete_pavers_02_rough_1k.jpg",
+          "size": 332936
+        }
+      ]
+    },
+    {
+      "name": "facade_precast",
+      "biome": "city",
+      "slug": "concrete_slab_wall_02",
+      "source": "https://polyhaven.com/a/concrete_slab_wall_02",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/facade_precast_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_slab_wall_02/concrete_slab_wall_02_diff_1k.jpg",
+          "size": 595743
+        },
+        {
+          "file": "assets/textures/city/facade_precast_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_slab_wall_02/concrete_slab_wall_02_nor_gl_1k.jpg",
+          "size": 600256
+        },
+        {
+          "file": "assets/textures/city/facade_precast_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_slab_wall_02/concrete_slab_wall_02_rough_1k.jpg",
+          "size": 490002
+        }
+      ]
+    },
+    {
+      "name": "facade_plaster",
+      "biome": "city",
+      "slug": "concrete_wall_007",
+      "source": "https://polyhaven.com/a/concrete_wall_007",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/facade_plaster_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_diff_1k.jpg",
+          "size": 654485
+        },
+        {
+          "file": "assets/textures/city/facade_plaster_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_nor_gl_1k.jpg",
+          "size": 602349
+        },
+        {
+          "file": "assets/textures/city/facade_plaster_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_rough_1k.jpg",
+          "size": 563812
+        }
+      ]
+    },
+    {
+      "name": "brick_worn",
+      "biome": "city",
+      "slug": "brick_wall_005",
+      "source": "https://polyhaven.com/a/brick_wall_005",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/brick_worn_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_005/brick_wall_005_diff_1k.jpg",
+          "size": 920325
+        },
+        {
+          "file": "assets/textures/city/brick_worn_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_005/brick_wall_005_nor_gl_1k.jpg",
+          "size": 1094594
+        },
+        {
+          "file": "assets/textures/city/brick_worn_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_005/brick_wall_005_rough_1k.jpg",
+          "size": 366199
+        }
+      ]
+    },
+    {
       "name": "sand_dune",
       "biome": "desert",
       "slug": "aerial_sand",
@@ -431,6 +623,34 @@
           "file": "assets/textures/city/rusty_steel_beam_rough.jpg",
           "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_rough_1k.jpg",
           "size": 214991
+        }
+      ]
+    },
+    {
+      "name": "desert_midday",
+      "biome": "sky",
+      "slug": "goegap",
+      "source": "https://polyhaven.com/a/goegap",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/sky/desert_midday.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/goegap_2k.hdr",
+          "size": 5445362
+        }
+      ]
+    },
+    {
+      "name": "city_clear",
+      "biome": "sky",
+      "slug": "german_town_street",
+      "source": "https://polyhaven.com/a/german_town_street",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/sky/city_clear.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/german_town_street_1k.hdr",
+          "size": 1616131
         }
       ]
     },

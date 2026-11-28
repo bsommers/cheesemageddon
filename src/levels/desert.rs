@@ -139,13 +139,13 @@ fn terrain_color(x: f32, z: f32, h: f32, ny: f32) -> (Vec3, f32) {
     let gravel = Vec3::new(0.46, 0.42, 0.38) * (0.7 + fine * 0.7);
     c = c.lerp(gravel, gp * 0.85);
     // playa mask: pale cracked clay in low flat basins
-    let pm = sstep(0.52, 0.64, fbm(x * 0.022 + 21.0, z * 0.022 - 13.0)) * sstep(0.7, 0.95, ny) * (1.0 - sstep(3.0, 9.0, h));
+    let pm = sstep(0.56, 0.78, fbm(x * 0.022 + 21.0, z * 0.022 - 13.0)) * sstep(0.7, 0.95, ny) * (1.0 - sstep(3.0, 9.0, h));
     let playa = Vec3::new(1.0, 0.92, 0.8) * (0.85 + fine * 0.25);
     c = c.lerp(playa, pm * 0.8);
     // steep slopes and height: strata rock
     let slope = 1.0 - sstep(0.62, 0.9, ny);
     let band = ((h * 1.7 + fbm(x * 0.06, z * 0.06) * 5.0).sin() * 0.5 + 0.5).powf(1.5);
-    let rock = Vec3::new(0.5, 0.38, 0.32).lerp(Vec3::new(0.8, 0.7, 0.6), band) * (0.8 + fine * 0.4);
+    let rock = Vec3::new(0.55, 0.45, 0.4).lerp(Vec3::new(0.72, 0.64, 0.57), band * 0.6) * (0.8 + fine * 0.4);
     c = c.lerp(rock, slope.max(sstep(8.0, 22.0, h) * 0.5));
     // the source sand texture is strongly orange: pull the vertex tint towards grey so the ground reads as dusty tan
     let l = c.dot(Vec3::new(0.3, 0.59, 0.11));
@@ -172,7 +172,7 @@ fn build_terrain(playa: bool) -> Mesh {
             uv.push([x, z]);
             let (c, pm) = terrain_color(x, z, h, nv.y);
             if playa {
-                col.push([0.5, 0.6, 0.8, (pm * 1.4).clamp(0.0, 1.0)]);
+                col.push([0.5, 0.6, 0.8, (pm * 1.1).clamp(0.0, 1.0)]);
             } else {
                 col.push([c.x, c.y, c.z, 1.0]);
             }
@@ -401,7 +401,7 @@ fn dust_texture() -> Image {
             let vert = sstep(0.0, 0.18, v) * (1.0 - sstep(0.55, 1.0, v));
             let a = (sstep(0.3, 0.75, n) * vert).clamp(0.0, 1.0);
             let shade = 0.75 + 0.5 * (1.0 - v);
-            d.extend_from_slice(&[(255.0 * 0.78 * shade).min(255.0) as u8, (255.0 * 0.66 * shade) as u8, (255.0 * 0.54 * shade) as u8, (a * 215.0) as u8]);
+            d.extend_from_slice(&[(255.0 * 0.76 * shade).min(255.0) as u8, (255.0 * 0.69 * shade) as u8, (255.0 * 0.6 * shade) as u8, (a * 215.0) as u8]);
         }
     }
     let mut img = Image::new(
@@ -475,10 +475,10 @@ fn build_desert(
     let a = &*assets;
 
     // Ground: sand with vertex-colour dirt/rock variation, a cracked highway, and a far plane to the horizon.
-    let ground = materials.add(StandardMaterial { reflectance: 0.2, ..pbr(a, &["sand_dune"], Color::srgb(0.8, 0.84, 0.9), 1.0, 0.0, 1.0 / 4.0) });
+    let ground = materials.add(StandardMaterial { reflectance: 0.2, ..pbr(a, &["sand_gravel", "sand_dune"], Color::srgb(0.76, 0.8, 0.9), 1.0, 0.0, 1.0 / 2.5) });
     commands.spawn((Mesh3d(meshes.add(build_terrain(false))), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
     let playa_mat = {
-        let mut g = pbr(a, &["cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 3.0);
+        let mut g = pbr(a, &["mud_cracked", "cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 4.5);
         g.alpha_mode = AlphaMode::Blend;
         g.reflectance = 0.15;
         materials.add(g)
@@ -503,7 +503,7 @@ fn build_desert(
     let m = Mats {
         rust: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.85, 0.72, 0.65), 0.6, 0.4, 0.4)),
         rust2: materials.add(pbr(a, &["rusted_corrugated_metal"], Color::srgb(0.8, 0.75, 0.7), 0.7, 0.45, 0.35)),
-        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.72, 0.74, 0.8), 1.0, 0.0, 0.18)),
+        rock: materials.add(pbr(a, &["rock_dry", "rock_cliff"], Color::linear_rgb(2.3, 2.1, 1.95), 1.0, 0.0, 0.18)),
         wood: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.38, 0.32, 0.28), 1.0, 0.0, 0.5)),
         concrete: materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(1.1, 1.05, 0.95), 1.0, 0.0, 0.25)),
         barrel: materials.add(StandardMaterial { base_color: Color::srgb(0.25, 0.28, 0.2), perceptual_roughness: 0.6, metallic: 0.7, ..default() }),
@@ -569,7 +569,7 @@ fn build_desert(
         unlit: true,
         ..default()
     });
-    let vent_rock = materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.35, 0.3, 0.28), 1.0, 0.0, 0.1));
+    let vent_rock = materials.add(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.35, 0.3, 0.28), 1.0, 0.0, 0.1));
     for (i, (vx, vz, sc)) in [(260.0f32, -250.0f32, 1.0f32), (330.0, -120.0, 1.4), (-300.0, -330.0, 1.2), (170.0, -390.0, 1.8), (-380.0, -180.0, 0.9)].iter().enumerate() {
         let base = Vec3::new(*vx, height(*vx, *vz).max(0.0), *vz);
         commands.spawn((Mesh3d(meshes.add(Annulus::new(7.0 * sc, 12.0 * sc))), MeshMaterial3d(vent_rock.clone()), Transform::from_translation(base + Vec3::Y * 0.4).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));

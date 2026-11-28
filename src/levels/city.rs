@@ -815,20 +815,20 @@ fn build_city(
     // ---- materials ----
     let tp = |s: &AssetServer, n: &str, tile: f32, tint: Color, rough: f32| crate::render::mats::tex_pbr(s, "city", n, Vec2::splat(1.0 / tile), tint, rough, 0.0);
     let ground = mats.add({
-        let mut g = tp(&server, "asphalt_road", 1.0, Color::srgb(0.2, 0.2, 0.23), 1.0);
+        let mut g = tp(&server, "asphalt_cracked2", 1.0, Color::srgb(0.3, 0.3, 0.33), 1.0);
         g.uv_transform = Affine2::from_scale(Vec2::splat(HALF * 4.0 / 6.0));
-        g.perceptual_roughness = 0.88;
+        g.perceptual_roughness = 0.7; // damp asphalt: sky/neon reflections in the roughness-map lows
         g
     });
     let concrete = mats.add(tp(&server, "concrete_facade", 4.0, Color::srgb(0.7, 0.68, 0.64), 1.0));
-    let sidewalk = mats.add(tp(&server, "sidewalk_paving", 3.0, Color::srgb(0.7, 0.68, 0.66), 1.0));
+    let sidewalk = mats.add(tp(&server, "sidewalk_slabs", 3.0, Color::srgb(0.8, 0.88, 1.0), 1.0));
     // facade variants: 4 textures x 3 tints, each with its own UV offset so neighbouring towers never line up
     let mut facades: Vec<Handle<StandardMaterial>> = Vec::new();
     for (name, tile, rough, tints) in [
-        ("concrete_facade", 4.0f32, 1.0f32, [(0.62, 0.60, 0.58), (0.52, 0.50, 0.50), (0.72, 0.66, 0.58)]),
-        ("brick_wall", 3.0, 1.0, [(0.78, 0.60, 0.52), (0.62, 0.50, 0.46), (0.7, 0.58, 0.5)]),
+        ("facade_precast", 4.0f32, 1.0f32, [(0.8, 0.78, 0.76), (0.62, 0.6, 0.6), (0.9, 0.84, 0.76)]),
+        ("brick_worn", 3.0, 1.0, [(0.85, 0.72, 0.66), (0.66, 0.58, 0.55), (0.78, 0.68, 0.6)]),
         ("metal_panel_facade", 4.0, 0.7, [(0.6, 0.64, 0.7), (0.45, 0.5, 0.56), (0.55, 0.58, 0.6)]),
-        ("concrete_facade", 4.0, 1.0, [(0.42, 0.40, 0.4), (0.36, 0.38, 0.42), (0.5, 0.46, 0.42)]),
+        ("facade_plaster", 4.0, 1.0, [(0.62, 0.6, 0.58), (0.5, 0.52, 0.56), (0.72, 0.66, 0.6)]),
     ] {
         for (r, g, bl) in tints {
             let mut m = tp(&server, name, tile, Color::srgb(r, g, bl), rough);

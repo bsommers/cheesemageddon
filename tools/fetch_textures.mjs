@@ -15,6 +15,18 @@ const UA = 'cheesemageddon-asset-fetch/1.0';
 
 // Each entry: local name + ordered Poly Haven slug candidates (first with all maps wins).
 const TEXTURE_SETS = {
+  desert2: [
+    { name: 'sand_gravel', slugs: ['gravelly_sand', 'dry_ground_01', 'dirt_aerial_03'] },
+    { name: 'mud_cracked', slugs: ['mud_cracked_dry_03', 'mud_cracked_dry_riverbed_002', 'dry_mud_field_001'] },
+    { name: 'rock_dry', slugs: ['dry_riverbed_rock', 'marble_cliff_02', 'cliff_side'] },
+  ],
+  city2: [
+    { name: 'asphalt_cracked2', slugs: ['asphalt_02', 'asphalt_07'] },
+    { name: 'sidewalk_slabs', slugs: ['concrete_pavers_02', 'gravel_concrete_03', 'concrete_pavement_03'] },
+    { name: 'facade_precast', slugs: ['concrete_slab_wall_02', 'concrete_panels'] },
+    { name: 'facade_plaster', slugs: ['concrete_wall_007', 'concrete_wall_005', 'concrete_wall_006'] },
+    { name: 'brick_worn', slugs: ['brick_wall_005', 'brick_wall_006', 'brick_wall_07'] },
+  ],
   desert: [
     { name: 'sand_dune', slugs: ['aerial_sand', 'coast_sand_01', 'coast_sand_02', 'coast_sand_05'] },
     { name: 'cracked_dry_earth', slugs: ['brown_mud_dry', 'brown_mud_02', 'brown_mud_03', 'aerial_ground_rock'] },
@@ -46,6 +58,8 @@ const MAPS = { Diffuse: 'color', nor_gl: 'normal', Rough: 'rough' };
 
 // HDRI skies: wasteland/desert sunset, overcast city, dim indoor.
 const SKIES = [
+  { name: 'desert_midday', slugs: ['goegap', 'dry_cracked_lake'], res: '2k' },
+  { name: 'city_clear', slugs: ['german_town_street', 'docklands_02', 'canary_wharf'], res: '1k' },
   { name: 'wasteland_sunset', slugs: ['aarfontein_dusk', 'aarfontein_pan', 'aarfontein_sunrise'] },
   { name: 'overcast_city', slugs: ['abandoned_slipway', 'alte_veste_station', 'autumn_road'] },
   { name: 'dim_indoor', slugs: ['abandoned_garage', 'abandoned_workshop_02', 'abandoned_hall_01'] },
@@ -75,12 +89,12 @@ async function download(url, dest, md5) {
 }
 
 // Pick a 1k file (falls back to 2k) for a given map/format.
-function pick(files, key, fmt) {
-  return files?.[key]?.['1k']?.[fmt] ?? files?.[key]?.['2k']?.[fmt] ?? null;
+function pick(files, key, fmt, res = '1k') {
+  return files?.[key]?.[res]?.[fmt] ?? files?.[key]?.['1k']?.[fmt] ?? files?.[key]?.['2k']?.[fmt] ?? null;
 }
 
 async function fetchTextureSet(biome, set) {
-  const dir = path.join(TEX, biome);
+  const dir = path.join(TEX, biome.replace(/2$/, ''));
   for (const slug of set.slugs) {
     let files;
     try {
@@ -100,7 +114,7 @@ async function fetchTextureSet(biome, set) {
       const size = await download(p.f.url, dest, p.f.md5);
       out.push({ file: path.relative(ROOT, dest), url: p.f.url, size });
     }
-    return { name: set.name, biome, slug, source: `https://polyhaven.com/a/${slug}`, license: 'CC0', files: out };
+    return { name: set.name, biome: biome.replace(/2$/, ''), slug, source: `https://polyhaven.com/a/${slug}`, license: 'CC0', files: out };
   }
   return null;
 }
@@ -114,7 +128,7 @@ async function fetchSky(sky) {
       console.error(`skip ${slug}: ${e.message}`);
       continue;
     }
-    const f = files?.hdri?.['1k']?.hdr ?? files?.hdri?.['2k']?.hdr;
+    const f = files?.hdri?.[sky.res ?? '1k']?.hdr ?? files?.hdri?.['1k']?.hdr ?? files?.hdri?.['2k']?.hdr;
     if (!f) {
       console.error(`skip ${slug}: no hdr`);
       continue;
@@ -126,12 +140,27 @@ async function fetchSky(sky) {
   return null;
 }
 
+const FORCE = process.argv.includes('--force');
+const ONLY = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1] : null; })(); // e.g. --only desert2 | sky | city2/brick_worn
+
+// Idempotent: reuse a previous manifest entry when every file of it is already on disk.
+function cached(prev, biome, name) {
+  const b = biome.replace(/2$/, '');
+  const e = prev.find(x => x.name === name && x.biome === b);
+  return !FORCE && e && e.files.every(f => fs.existsSync(path.join(ROOT, f.file))) ? e : null;
+}
+const wanted = (biome, name) => !ONLY || ONLY === biome || ONLY === `${biome}/${name}`;
+
 async function main() {
+  const prev = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')).entries ?? [] : [];
   const entries = [];
   const failed = [];
 
   for (const [biome, sets] of Object.entries(TEXTURE_SETS)) {
     for (const set of sets) {
+      const c = cached(prev, biome, set.name);
+      if (c) { entries.push(c); continue; }
+      if (!wanted(biome, set.name)) continue;
       try {
         const r = await fetchTextureSet(biome, set);
         if (r) { entries.push(r); console.log(`ok   ${biome}/${set.name} <- ${r.slug}`); }
@@ -144,6 +173,9 @@ async function main() {
   }
 
   for (const sky of SKIES) {
+    const c = cached(prev, 'sky', sky.name);
+    if (c) { entries.push(c); continue; }
+    if (!wanted('sky', sky.name)) continue;
     try {
       const r = await fetchSky(sky);
       if (r) { entries.push(r); console.log(`ok   sky/${sky.name} <- ${r.slug}`); }
