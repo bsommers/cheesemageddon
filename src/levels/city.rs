@@ -113,14 +113,16 @@ fn put(buf: &mut [u8], w: u32, x: u32, y: u32, c: [u8; 4]) {
 /// Alpha-masked window overlay: 4x4 cells of 64px (3 m x 3.6 m each). Wall area is transparent (facade PBR shows
 /// through); each cell is one of: dark glass, broken, lit warm (blinds), lit cool (TV), curtained, boarded, neon, fire.
 fn window_overlay(rng: &mut StdRng, seed: u32) -> (Image, Image) {
-    let (w, h, cell) = (256u32, 256u32, 64u32);
+    let (w, h, cell) = (512u32, 512u32, 64u32);
     let mut a = vec![0u8; (w * h * 4) as usize];
     let mut e = vec![0u8; (w * h * 4) as usize];
     for p in 0..(w * h) as usize { e[p * 4 + 3] = 255; }
-    for gy in 0..4u32 {
-        for gx in 0..4u32 {
-            let r: f32 = rng.random();
-            let state = if r < 0.50 { 0 } else if r < 0.62 { 1 } else if r < 0.70 { 2 } else if r < 0.75 { 3 } else if r < 0.83 { 4 } else if r < 0.89 { 5 } else if r < 0.93 { 6 } else if r < 0.955 { 7 } else { 0 };
+    // per-floor power bias: whole floors tend to be dark or lit (irregular but correlated)
+    let floor_bias: Vec<f32> = (0..8).map(|_| rng.random_range(-0.25..0.25f32)).collect();
+    for gy in 0..8u32 {
+        for gx in 0..8u32 {
+            let r: f32 = (rng.random::<f32>() + floor_bias[gy as usize]).clamp(0.0, 0.999);
+            let state = if r < 0.50 { 0 } else if r < 0.555 { 1 } else if r < 0.70 { 2 } else if r < 0.75 { 3 } else if r < 0.83 { 4 } else if r < 0.89 { 5 } else if r < 0.93 { 6 } else if r < 0.955 { 7 } else { 0 };
             let tone: f32 = rng.random_range(0.0..1.0);
             let cs: u32 = rng.random();
             let warm: [f32; 3] = match rng.random_range(0..4) { 0 => [255.0, 175.0, 80.0], 1 => [255.0, 205.0, 130.0], 2 => [255.0, 150.0, 60.0], _ => [255.0, 220.0, 170.0] };
@@ -128,6 +130,9 @@ fn window_overlay(rng: &mut StdRng, seed: u32) -> (Image, Image) {
             let curtain: [f32; 3] = match rng.random_range(0..3) { 0 => [92.0, 44.0, 38.0], 1 => [58.0, 68.0, 84.0], _ => [104.0, 98.0, 80.0] };
             let cov = rng.random_range(0.35..0.95);
             let blind = rng.random_range(0.1..0.9);
+            let (ix, iy) = (rng.random_range(0.15..0.85f32), rng.random_range(0.15..0.85f32)); // impact point (broken glass)
+            let dim = rng.random_range(0.35..1.0f32); // lit intensity variation
+            let dirt = rng.random_range(0.0..1.0f32);
             for cy in 0..cell {
                 for cx in 0..cell {
                     let (px, py) = (gx * cell + cx, gy * cell + cy);
@@ -149,7 +154,9 @@ fn window_overlay(rng: &mut StdRng, seed: u32) -> (Image, Image) {
                     }
                     let (fx, fy) = ((cx as f32 - 10.0) / 44.0, (cy as f32 - 8.0) / 42.0);
                     let streak = (((fx * 0.9 + fy) - 0.85).abs() < 0.10) as u8 as f32 * 10.0;
-                    let g = fy * 9.0 + streak;
+                    // grime: dark streaks running down from the top of each pane + a dusty lower rim
+                    let grime = smooth(0.4, 0.9, vnoise(fx * 9.0, fy * 0.8, cs)) * (1.0 - fy * 0.6) * dirt * 9.0;
+                    let g = fy * 9.0 + streak + grime;
                     let glass = [(8.0 + tone * 6.0 + g * 0.6) as u8, (13.0 + tone * 8.0 + g * 0.8) as u8, (19.0 + tone * 10.0 + g) as u8, 255];
                     let mut alb = glass;
                     let mut em = [0.0f32; 3];
@@ -157,17 +164,25 @@ fn window_overlay(rng: &mut StdRng, seed: u32) -> (Image, Image) {
                         0 => {}
                         1 => {
                             // broken: dark void with a few shards left in the corners
-                            let shard = (fx + fy < 0.30 + 0.1 * tone) || ((1.0 - fx) + (1.0 - fy) < 0.22) || ((fx - (0.45 + 0.1 * tone)).abs() < 0.02 && fy < 0.6);
-                            if !shard { alb = [3, 3, 4, 255]; }
+                            // radial shatter around an impact point: irregular surviving shards + bright crack lines
+                            let (dx, dy) = (fx - ix, fy - iy);
+                            let ang = dy.atan2(dx) + (vnoise(fx * 5.0, fy * 5.0, cs) - 0.5) * 0.5;
+                            let sec = (ang / (std::f32::consts::TAU / 9.0)).floor();
+                            let rr = (dx * dx + dy * dy).sqrt();
+                            let keep = h2(sec as i32, (cs & 255) as i32, seed) > 0.42 && rr > 0.12 + 0.35 * h2(sec as i32 + 7, (cs & 63) as i32, seed);
+                            let fr = (ang / (std::f32::consts::TAU / 9.0)).fract().abs();
+                            let crack = (fr < 0.035 || fr > 0.965) && rr < 0.9;
+                            if crack { alb = [70, 78, 88, 255]; }
+                            else if !keep { alb = [3, 3, 4, 255]; }
                         }
                         2 => {
                             let drop = if fy < blind { 0.25 } else { 1.0 };
                             let slat = if cy % 5 < 2 { 0.4 } else { 1.0 };
-                            let k = (0.45 + 0.55 * fy) * drop * slat * (0.85 + 0.15 * n);
+                            let k = (0.45 + 0.55 * fy) * drop * slat * (0.85 + 0.15 * n) * dim;
                             em = [warm[0] * k, warm[1] * k, warm[2] * k];
                         }
                         3 => {
-                            let k = (0.55 + 0.45 * fy) * (0.8 + 0.2 * vnoise(cx as f32 * 0.4, cy as f32 * 0.4, cs));
+                            let k = (0.55 + 0.45 * fy) * (0.8 + 0.2 * vnoise(cx as f32 * 0.4, cy as f32 * 0.4, cs)) * dim;
                             em = [90.0 * k, 150.0 * k, 255.0 * k];
                         }
                         4 => {
@@ -324,6 +339,23 @@ fn decal_tex(seed: u32, kind: u32) -> Image {
                     let n = 0.8 + 0.2 * vnoise(u * 80.0, v * 80.0, seed);
                     ([(46.0 * n) as u8, (46.0 * n) as u8, (49.0 * n) as u8], (1.0 - smooth(0.82, 0.9, rr)) * 0.9)
                 }
+                9 => {
+                    // large asphalt mottling: darker oily/worn zones, soft edges (breaks up the flat road)
+                    let n = fbm(u * 3.0, v * 3.0, seed, 5);
+                    let fine = 0.8 + 0.2 * vnoise(u * 90.0, v * 90.0, seed + 9);
+                    let lightpatch = smooth(0.62, 0.78, fbm(u * 5.0 + 7.0, v * 5.0, seed + 1, 4));
+                    let (c, al) = if lightpatch > 0.01 { ([60.0 * fine, 58.0 * fine, 56.0 * fine], lightpatch * 0.35) } else { ([8.0 * fine, 8.0 * fine, 9.0 * fine], smooth(0.35, 0.65, n) * 0.5) };
+                    ([c[0] as u8, c[1] as u8, c[2] as u8], al.max(lightpatch * 0.35) * rad)
+                }
+                10 => {
+                    // manhole cover: ringed iron disc with a grid of ribs
+                    let cov = r < 0.62;
+                    let groove = (r > 0.55 && r < 0.62) || (r > 0.64 && r < 0.67);
+                    let rib = ((u * 22.0).fract() < 0.18 || (v * 22.0).fract() < 0.18) as u8 as f32;
+                    let wear = 0.7 + 0.5 * fbm(u * 30.0, v * 30.0, seed, 3);
+                    let k = if groove { 8.0 } else { (30.0 + rib * 16.0) * wear };
+                    ([(k * 1.1) as u8, k as u8, (k * 0.85) as u8], if cov || (r > 0.62 && r < 0.68) { 1.0 } else { 0.0 })
+                }
                 5 => {
                     let band = 1.0 - smooth(0.0, 0.5, (u - 0.5).abs() * 2.0);
                     let n = fbm(u * 6.0, v * 22.0, seed, 4);
@@ -464,49 +496,102 @@ fn blob_mesh(seed: f32, size: Vec3, subdiv: u32, rough: f32, flat_base: bool) ->
     m
 }
 
-/// Better silhouette than the shared primitive car: sloped hood/trunk, raked pillars, greenhouse, hubcaps, lights.
+/// Lofted body along z: stations (z, half-width, y-bottom, y-top), superellipse cross-section (rounded, not boxy).
+fn loft(st: &[(f32, f32, f32, f32)], expo: f32) -> Mesh {
+    const M: usize = 20;
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut uv: Vec<[f32; 2]> = Vec::new();
+    for &(z, hw, yb, yt) in st {
+        let (cy, hh) = ((yb + yt) * 0.5, (yt - yb) * 0.5);
+        for k in 0..M {
+            let t = k as f32 / M as f32 * std::f32::consts::TAU;
+            let (c, sn) = (t.cos(), t.sin());
+            let x = hw * c.signum() * c.abs().powf(2.0 / expo);
+            let y = hh * sn.signum() * sn.abs().powf(2.0 / expo);
+            pos.push([x, cy + y, z]);
+            uv.push([x, z]);
+        }
+    }
+    let mut idx: Vec<u32> = Vec::new();
+    for i in 0..st.len() - 1 {
+        for k in 0..M {
+            let (a, b, c, d) = ((i * M + k) as u32, (i * M + (k + 1) % M) as u32, ((i + 1) * M + k) as u32, ((i + 1) * M + (k + 1) % M) as u32);
+            idx.extend([a, c, b, b, c, d]);
+        }
+    }
+    // end caps (fan around station centre)
+    for (si, flip) in [(0usize, true), (st.len() - 1, false)] {
+        let (z, _, yb, yt) = st[si];
+        let ci = pos.len() as u32;
+        pos.push([0.0, (yb + yt) * 0.5, z]);
+        uv.push([0.0, z]);
+        for k in 0..M {
+            let (a, b) = ((si * M + k) as u32, (si * M + (k + 1) % M) as u32);
+            if flip { idx.extend([ci, b, a]); } else { idx.extend([ci, a, b]); }
+        }
+    }
+    let mut m = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_indices(bevy::mesh::Indices::U32(idx));
+    m.compute_smooth_normals();
+    m
+}
+
+/// Car with a rounded lofted shell (hood/trunk slopes, tapered greenhouse), glass, wheels with arches, lights.
+/// `style`: 0 intact, 1 burnt-out (no glass, charred), 2 rusty. `tilt` rolls the car (PI = overturned).
 #[allow(clippy::too_many_arguments)]
 fn car2(c: &mut Commands, meshes: &mut Assets<Mesh>, pm: &crate::render::props::PropMats, body: &Handle<StandardMaterial>, tail: &Handle<StandardMaterial>, pos: Vec3, yaw: f32, tilt: f32, variant: usize, missing_wheel: bool) {
     use crate::render::mats::metric_cuboid as cb;
-    let root = c.spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_z(tilt)), Visibility::default(), LevelEntity)).id();
+    let flipped = tilt.abs() > 1.5;
+    let root_pos = if flipped { pos + Vec3::Y * 1.45 } else { pos };
+    let root = c.spawn((Transform::from_translation(root_pos).with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_z(tilt)), Visibility::default(), LevelEntity)).id();
     let len = [4.5f32, 4.9, 5.2][variant % 3];
     let mut part = |c: &mut Commands, mesh: Mesh, mat: &Handle<StandardMaterial>, t: Transform| {
         c.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(mat.clone()), t, ChildOf(root)));
     };
-    // lower body + sloped hood / trunk
-    part(c, cb(Vec3::new(1.86, 0.5, len)), body, Transform::from_xyz(0.0, 0.62, 0.0));
-    let hood_len = if variant == 1 { 0.6 } else { 1.35 };
-    part(c, cb(Vec3::new(1.82, 0.14, hood_len)), body, Transform::from_xyz(0.0, 0.93, len * 0.5 - hood_len * 0.5 - 0.02).with_rotation(Quat::from_rotation_x(0.07)));
-    if variant != 2 { part(c, cb(Vec3::new(1.82, 0.14, 1.0)), body, Transform::from_xyz(0.0, 0.93, -len * 0.5 + 0.5).with_rotation(Quat::from_rotation_x(-0.05))); }
-    let (cab_len, cab_z, cab_h) = match variant { 1 => (3.4f32, -0.35f32, 0.78f32), 2 => (1.8, 0.45, 0.58), _ => (2.1, -0.15, 0.56) };
-    // greenhouse: glass block, roof, four raked pillars
-    part(c, cb(Vec3::new(1.7, cab_h, cab_len)), &pm.glass, Transform::from_xyz(0.0, 0.88 + cab_h * 0.5, cab_z));
-    part(c, cb(Vec3::new(1.66, 0.07, cab_len - 0.35)), body, Transform::from_xyz(0.0, 0.92 + cab_h, cab_z));
-    for sx in [-0.83f32, 0.83] {
-        for (k, sz) in [cab_len * 0.5, -cab_len * 0.5].into_iter().enumerate() {
-            let rake: f32 = if k == 0 { 0.62 } else { -0.5 };
-            part(c, cb(Vec3::new(0.07, cab_h * 1.12, 0.09)), body, Transform::from_xyz(sx, 0.9 + cab_h * 0.5, cab_z + sz - rake.signum() * 0.1).with_rotation(Quat::from_rotation_x(-rake * 0.55)));
-        }
-        part(c, cb(Vec3::new(0.06, cab_h, 0.07)), body, Transform::from_xyz(sx, 0.88 + cab_h * 0.5, cab_z));
+    let zf = len * 0.5;
+    let z = |s: f32| zf - s * len;
+    let (hood_s, cab_s0, cab_s1, roof) = match variant { 1 => (0.14f32, 0.17f32, 0.97f32, 1.72f32), 2 => (0.27, 0.30, 0.56, 1.5), _ => (0.28, 0.31, 0.70, 1.48) };
+    // lower shell: nose, sloped hood, beltline, trunk deck, tail
+    let trunk_top = if variant == 2 { 0.95 } else { 1.0 };
+    let shell = [
+        (z(0.0), 0.42, 0.44, 0.62), (z(0.02), 0.80, 0.34, 0.76), (z(0.07), 0.96, 0.30, 0.86), (z(hood_s), 1.0, 0.30, 0.96),
+        (z(0.5), 1.0, 0.30, 0.97), (z(0.9), 1.0, 0.30, trunk_top), (z(0.975), 0.86, 0.32, trunk_top - 0.08), (z(1.0), 0.45, 0.42, 0.7),
+    ].map(|(zz, w, yb, yt)| (zz, w * 0.93, yb, yt));
+    part(c, loft(&shell, 3.2), body, Transform::IDENTITY);
+    // greenhouse: glass, tapered with raked windscreen / rear window; roof skin in body colour
+    let rk = if variant == 1 { 0.04 } else { 0.1 };
+    let cab = [
+        (z(cab_s0), 0.88, 0.94, 0.98), (z(cab_s0 + rk), 0.82, 0.94, roof - 0.06), (z(cab_s1 - rk * 0.9), 0.82, 0.94, roof - 0.06), (z(cab_s1), 0.88, 0.94, 0.98),
+    ].map(|(zz, w, yb, yt)| (zz, w * 0.93, yb, yt));
+    part(c, loft(&cab, 3.6), &pm.glass, Transform::IDENTITY);
+    let roof_l = [(z(cab_s0 + rk * 0.9), 0.78, roof - 0.12, roof + 0.015), (z(cab_s0 + rk * 1.6), 0.8, roof - 0.12, roof + 0.03), (z(cab_s1 - rk * 1.4), 0.8, roof - 0.12, roof + 0.03), (z(cab_s1 - rk * 0.8), 0.78, roof - 0.12, roof + 0.015)]
+        .map(|(zz, w, yb, yt)| (zz, w * 0.93, yb, yt));
+    part(c, loft(&roof_l, 4.0), body, Transform::IDENTITY);
+    // pillars (A/B/C) so the glass reads as separate windows
+    let zc = (z(cab_s0) + z(cab_s1)) * 0.5;
+    for sx in [-0.77f32, 0.77] {
+        part(c, cb(Vec3::new(0.06, roof - 0.95, 0.08)), body, Transform::from_xyz(sx, (roof + 0.95) * 0.5, zc));
     }
     if variant == 2 {
         for sx in [-0.9f32, 0.9] { part(c, cb(Vec3::new(0.07, 0.38, 2.1)), body, Transform::from_xyz(sx, 1.12, -1.5)); }
         part(c, cb(Vec3::new(1.8, 0.38, 0.07)), body, Transform::from_xyz(0.0, 1.12, -2.55));
+        part(c, cb(Vec3::new(1.7, 0.06, 2.0)), &pm.tyre, Transform::from_xyz(0.0, 0.96, -1.5));
     }
-    // bumpers, grille, lights
-    for sz in [len * 0.5 + 0.04, -len * 0.5 - 0.04] { part(c, cb(Vec3::new(1.96, 0.16, 0.2)), &pm.trim, Transform::from_xyz(0.0, 0.42, sz)); }
-    part(c, cb(Vec3::new(1.0, 0.18, 0.04)), &pm.tyre, Transform::from_xyz(0.0, 0.66, len * 0.5 + 0.02));
-    for sx in [-0.65f32, 0.65] {
-        part(c, cb(Vec3::new(0.34, 0.12, 0.04)), &pm.lamp, Transform::from_xyz(sx, 0.7, len * 0.5 + 0.03));
-        part(c, cb(Vec3::new(0.3, 0.1, 0.04)), tail, Transform::from_xyz(sx, 0.72, -len * 0.5 - 0.03));
+    // bumpers, grille, lights, plates
+    for sz in [len * 0.5 + 0.02, -len * 0.5 - 0.02] { part(c, cb(Vec3::new(1.9, 0.14, 0.16)), &pm.trim, Transform::from_xyz(0.0, 0.42, sz)); }
+    part(c, cb(Vec3::new(1.0, 0.18, 0.04)), &pm.tyre, Transform::from_xyz(0.0, 0.64, len * 0.5 - 0.02));
+    for sx in [-0.68f32, 0.68] {
+        part(c, cb(Vec3::new(0.34, 0.11, 0.05)), &pm.lamp, Transform::from_xyz(sx, 0.7, len * 0.5 - 0.06).with_rotation(Quat::from_rotation_y(-sx.signum() * 0.2)));
+        part(c, cb(Vec3::new(0.3, 0.1, 0.05)), tail, Transform::from_xyz(sx, 0.78, -len * 0.5 + 0.04));
     }
-    // wheels with hubcaps, arches
+    // wheels: tyre + hub
     for (k, (wx, wz)) in [(-0.93f32, len * 0.31), (0.93, len * 0.31), (-0.93, -len * 0.31), (0.93, -len * 0.31)].into_iter().enumerate() {
         if missing_wheel && k == 3 { continue; }
         let rot = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
-        part(c, Cylinder::new(0.35, 0.26).into(), &pm.tyre, Transform::from_xyz(wx, 0.35, wz).with_rotation(rot));
-        part(c, Cylinder::new(0.2, 0.27).into(), &pm.trim, Transform::from_xyz(wx + wx.signum() * 0.01, 0.35, wz).with_rotation(rot));
-        part(c, Cylinder::new(0.4, 0.04).into(), &pm.tyre, Transform::from_xyz(wx * 0.99, 0.36, wz).with_rotation(rot));
+        part(c, Cylinder::new(0.36, 0.26).into(), &pm.tyre, Transform::from_xyz(wx, 0.36, wz).with_rotation(rot));
+        part(c, Cylinder::new(0.2, 0.27).into(), &pm.trim, Transform::from_xyz(wx + wx.signum() * 0.01, 0.36, wz).with_rotation(rot));
     }
     let (sn, cs) = (yaw.sin().abs(), yaw.cos().abs());
     c.spawn((Transform::from_translation(pos + Vec3::Y * 0.9), Solid { half: Vec3::new((1.9 * cs + len * sn) * 0.5, 0.9, (1.9 * sn + len * cs) * 0.5) }, LevelEntity));
@@ -516,7 +601,7 @@ fn car2(c: &mut Commands, meshes: &mut Assets<Mesh>, pm: &crate::render::props::
 
 #[derive(Component)] struct Billboard { spin: f32 }
 #[derive(Component)] struct Fire { seed: f32, base: f32 }
-#[derive(Component)] struct FlameQuad { phase: f32, w: f32, h: f32 }
+#[derive(Component)] struct FlameQuad { phase: f32, w: f32, h: f32, ox: f32, oz: f32 }
 #[derive(Component)]
 struct SmokePuff { origin: Vec3, phase: f32, size: f32, rise: f32, wind: Vec3, life: f32, peak: f32, mat: Handle<StandardMaterial> }
 
@@ -545,7 +630,8 @@ fn flicker_fires(
         let wv = 1.0 + 0.12 * (t * 13.0 + q.phase * 4.0).sin();
         tf.scale = Vec3::new(q.w * wv, q.h * s, 1.0);
         tf.translation.y = q.h * s * 0.5;
-        tf.translation.x = 0.06 * q.w * (t * 5.0 + q.phase * 9.0).sin();
+        tf.translation.x = q.ox + 0.06 * q.w * (t * 5.0 + q.phase * 9.0).sin();
+        tf.translation.z = q.oz;
     }
 }
 
@@ -563,11 +649,11 @@ fn smoke_puffs(
         let age = f * p.life;
         tf.translation = p.origin + p.wind * age + Vec3::Y * (p.rise * age);
         tf.rotation = rot * Quat::from_rotation_z(b.spin + t * 0.04);
-        tf.scale = Vec3::splat(p.size * (0.22 + f * 1.5));
-        let a = p.peak * smooth(0.0, 0.1, f) * (1.0 - f).powf(1.25);
+        tf.scale = Vec3::splat(p.size * (0.3 + f * 1.9));
+        let a = p.peak * smooth(0.0, 0.08, f) * (1.0 - f).powf(0.9);
         if let Some(mut m) = mats.get_mut(&p.mat) {
             let hot = (1.0 - smooth(0.0, 0.35, f)).powi(2);
-            let c = Vec3::new(0.10, 0.095, 0.10).lerp(Vec3::new(0.55, 0.26, 0.10), hot * 0.8);
+            let c = Vec3::new(0.035, 0.034, 0.037).lerp(Vec3::new(0.5, 0.2, 0.07), hot * 0.5).lerp(Vec3::new(0.2, 0.19, 0.2), smooth(0.5, 1.0, f) * 0.6);
             let want = Color::srgba(c.x, c.y, c.z, a);
             if m.base_color != want { m.base_color = want; }
         }
@@ -576,7 +662,8 @@ fn smoke_puffs(
 
 struct Fx {
     quad: Handle<Mesh>,
-    flame: [Handle<StandardMaterial>; 2],
+    flame: [Handle<StandardMaterial>; 3],
+    halo: Handle<StandardMaterial>,
     smoke_tex: Handle<Image>,
 }
 
@@ -615,18 +702,29 @@ impl B<'_> {
             e.insert((Fire { seed, base: 1_400_000.0 * s * s.sqrt() }, PointLight { color: Color::srgb(1.0, 0.5, 0.15), intensity: 1_400_000.0 * s, range: 16.0 + 8.0 * s, shadow_maps_enabled: false, ..default() }));
         }
         let id = e.id();
-        for k in 0..3 {
+        // layered flames: 5 tongues (back to front, varying size/lean) + 2 white-hot core quads + soft additive halo
+        for k in 0..7 {
             let f = k as f32;
+            let core = k >= 5;
+            let (w, h) = if core { (0.7 - (f - 5.0) * 0.15, 1.5 + (f - 5.0) * 0.4) } else { (2.1 - f * 0.2, 2.4 + f * 0.55) };
             self.commands.spawn((
                 Mesh3d(fx.quad.clone()),
-                MeshMaterial3d(fx.flame[(k % 2) as usize].clone()),
+                MeshMaterial3d(fx.flame[if core { 2 } else { (k % 2) as usize }].clone()),
                 Transform::from_xyz(0.0, 0.5 * s, 0.0),
-                Billboard { spin: (f - 1.0) * 0.12 },
-                FlameQuad { phase: seed + f * 1.7, w: (1.5 - f * 0.25) * s, h: (2.6 + f * 0.6) * s },
+                Billboard { spin: (f - 3.0) * 0.1 },
+                FlameQuad { phase: seed + f * 1.37, w: w * s, h: h * s, ox: (f * 2.4).sin() * 0.45 * s, oz: (f * 1.7).cos() * 0.45 * s },
                 NotShadowCaster,
                 ChildOf(id),
             ));
         }
+        self.commands.spawn((
+            Mesh3d(fx.quad.clone()),
+            MeshMaterial3d(fx.halo.clone()),
+            Transform::from_xyz(0.0, 1.0 * s, 0.0).with_scale(Vec3::splat(3.6 * s)),
+            Billboard { spin: 0.0 },
+            NotShadowCaster,
+            ChildOf(id),
+        ));
     }
     fn smoke(&mut self, mats: &mut Assets<StandardMaterial>, fx: &Fx, origin: Vec3, n: usize, size: f32, rise: f32, peak: f32, rng: &mut StdRng) {
         let wind = Vec3::new(2.2, 0.0, 0.9);
@@ -699,10 +797,19 @@ fn build_city(
         cull_mode: None,
         ..default()
     });
+    let smoke_t = images.add(smoke_tex());
     let fx = Fx {
         quad: b.meshes.add(Rectangle::new(1.0, 1.0)),
-        flame: [mk_flame(&mut mats, 1.0), mk_flame(&mut mats, 0.7)],
-        smoke_tex: images.add(smoke_tex()),
+        flame: [mk_flame(&mut mats, 1.0), mk_flame(&mut mats, 0.7), mk_flame(&mut mats, 1.6)],
+        halo: mats.add(StandardMaterial {
+            base_color: Color::linear_rgba(1.1, 0.34, 0.07, 1.0),
+            base_color_texture: Some(smoke_t.clone()),
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        }),
+        smoke_tex: smoke_t,
     };
 
     // ---- materials ----
@@ -737,7 +844,7 @@ fn build_city(
                 emissive_texture: Some(images.add(emi)),
                 emissive: crate::render::mats::glow(2.6, 2.6, 2.6),
                 alpha_mode: AlphaMode::Mask(0.5),
-                uv_transform: Affine2::from_scale_angle_translation(Vec2::new(1.0 / 12.0, 1.0 / 14.4), 0.0, Vec2::new(k as f32 * 0.137, k as f32 * 0.291)),
+                uv_transform: Affine2::from_scale_angle_translation(Vec2::new(1.0 / 24.0, 1.0 / 28.8), 0.0, Vec2::new(k as f32 * 0.137, k as f32 * 0.291)),
                 perceptual_roughness: 0.14,
                 reflectance: 0.7,
                 ..default()
@@ -767,9 +874,9 @@ fn build_city(
     let line = mats.add(StandardMaterial { base_color: Color::srgb(0.7, 0.55, 0.08), perceptual_roughness: 0.75, ..default() });
     let rust = mats.add(tp(&server, "rusty_steel_beam", 2.0, Color::srgb(0.7, 0.45, 0.32), 0.7));
     let rebar_m = mats.add(StandardMaterial { base_color: Color::srgb(0.28, 0.14, 0.08), metallic: 0.85, perceptual_roughness: 0.6, ..default() });
-    let carcols: Vec<Handle<StandardMaterial>> = [(0.35, 0.08, 0.06), (0.14, 0.2, 0.28), (0.26, 0.28, 0.2), (0.08, 0.08, 0.09), (0.4, 0.34, 0.24), (0.55, 0.52, 0.5), (0.08, 0.22, 0.2), (0.3, 0.18, 0.05)]
+    let carcols: Vec<Handle<StandardMaterial>> = [(0.35, 0.08, 0.06), (0.14, 0.2, 0.28), (0.26, 0.28, 0.2), (0.08, 0.08, 0.09), (0.4, 0.34, 0.24), (0.55, 0.52, 0.5), (0.08, 0.22, 0.2), (0.3, 0.18, 0.05), (0.32, 0.15, 0.08), (0.28, 0.2, 0.14)]
         .iter()
-        .map(|&(r, g, bl)| mats.add(StandardMaterial { base_color: Color::srgb(r, g, bl), metallic: 0.05, perceptual_roughness: 0.5, reflectance: 0.25, ..default() }))
+        .map(|&(r, g, bl)| mats.add(StandardMaterial { base_color: Color::srgb(r, g, bl), metallic: 0.3, perceptual_roughness: 0.4, reflectance: 0.4, clearcoat: 0.45, clearcoat_perceptual_roughness: 0.25, ..default() }))
         .collect();
     let tail_m = mats.add(StandardMaterial { base_color: Color::srgb(0.3, 0.02, 0.02), emissive: crate::render::mats::glow(0.6, 0.0, 0.0), ..default() });
     let burnt = mats.add(StandardMaterial { base_color: Color::srgb(0.045, 0.04, 0.04), metallic: 0.3, perceptual_roughness: 0.85, ..default() });
@@ -831,6 +938,15 @@ fn build_city(
     let dm_zebra = decal_mat(&mut mats, &mut images, 6, 0.7, 5.0);
     let dm_ring = decal_mat(&mut mats, &mut images, 8, 0.7, 6.0);
     let dm_patch = decal_mat(&mut mats, &mut images, 7, 0.6, 1.5);
+    let dm_mottle = decal_mat(&mut mats, &mut images, 9, 0.55, -2.0);
+    let dm_manhole = mats.add(StandardMaterial {
+        base_color_texture: Some(images.add(decal_tex(97, 10))),
+        alpha_mode: AlphaMode::Mask(0.5),
+        perceptual_roughness: 0.45,
+        metallic: 0.6,
+        depth_bias: 7.0,
+        ..default()
+    });
     let decal_plane = b.meshes.add(Plane3d::default().mesh().size(1.0, 1.0));
 
     // ---- ground ----
@@ -1158,9 +1274,9 @@ fn build_city(
     // ground decals: stains, cracks, puddles, litter, scorch
     let mut n = 0u32;
     for (mat, count, smin, smax, y0, stretch) in [
-        (&dm_stain, 90, 8.0f32, 26.0f32, 0.006f32, 1.0f32),
+        (&dm_stain, 110, 8.0f32, 26.0f32, 0.006f32, 1.0f32),
         (&dm_crack, 60, 7.0, 14.0, 0.008, 1.0),
-        (&dm_puddle, 60, 3.5, 9.0, 0.012, 1.8),
+        (&dm_puddle, 120, 3.5, 11.0, 0.012, 1.8),
         (&dm_litter, 55, 7.0, 11.0, 0.010, 1.0),
     ] {
         for _ in 0..count {
@@ -1185,10 +1301,71 @@ fn build_city(
         if burn && n % 2 == 0 {
             let lit = n % 4 == 0;
             b.fire(&fx, p + Vec3::Y * 1.3, 1.6, &mut rng, lit);
-            b.smoke(&mut mats, &fx, p + Vec3::Y * 2.0, 10, 2.4, 1.6, 0.4, &mut rng);
+            b.smoke(&mut mats, &fx, p + Vec3::Y * 2.0, 16, 2.8, 2.0, 0.55, &mut rng);
             b.commands.spawn((Mesh3d(decal_plane.clone()), MeshMaterial3d(dm_scorch.clone()), Transform::from_translation(p + Vec3::Y * 0.009).with_scale(Vec3::new(9.0, 1.0, 9.0)), NotShadowCaster, LevelEntity));
         }
         n += 1;
+    }
+
+    // overturned wrecks (roof-down, burnt), charred
+    for k in 0..5 {
+        let p = street_pos(&mut rng);
+        if near_clear(p, &clear) { continue; }
+        car2(&mut b.commands, b.meshes, &pm, &burnt, &tail_m, p, rng.random_range(0.0..tau), pi + rng.random_range(-0.12..0.12), k % 3, true);
+        b.commands.spawn((Mesh3d(decal_plane.clone()), MeshMaterial3d(dm_scorch.clone()), Transform::from_translation(p + Vec3::Y * 0.0095).with_scale(Vec3::new(8.0, 1.0, 8.0)), NotShadowCaster, LevelEntity));
+    }
+
+    // asphalt realism: large mottling, manholes, tyres + planks, drips of sheen near wrecks
+    for _ in 0..70 {
+        let p = street_pos(&mut rng);
+        if p.xz().length() < ARENA_R + 4.0 { continue; }
+        let sc = rng.random_range(18.0..42.0);
+        b.commands.spawn((Mesh3d(decal_plane.clone()), MeshMaterial3d(dm_mottle.clone()), Transform::from_translation(p.with_y(0.0035 + rng.random_range(0.0..0.001))).with_rotation(Quat::from_rotation_y(rng.random_range(0.0..tau))).with_scale(Vec3::new(sc, 1.0, sc)), NotShadowCaster, LevelEntity));
+    }
+    for _ in 0..46 {
+        let p = avenue_pos(&mut rng);
+        if p.xz().length() < ARENA_R + 6.0 { continue; }
+        b.commands.spawn((Mesh3d(decal_plane.clone()), MeshMaterial3d(dm_manhole.clone()), Transform::from_translation(p.with_y(0.021)).with_rotation(Quat::from_rotation_y(rng.random_range(0.0..tau))).with_scale(Vec3::splat(1.15)), NotShadowCaster, LevelEntity));
+    }
+    let tyre_mesh = b.meshes.add(Torus::new(0.14, 0.34));
+    let plank_mesh = b.meshes.add(crate::render::mats::metric_cuboid(Vec3::new(1.8, 0.05, 0.14)));
+    for _ in 0..60 {
+        let p = street_pos(&mut rng);
+        if near_clear(p, &clear) { continue; }
+        if rng.random_bool(0.5) {
+            let tilt = if rng.random_bool(0.3) { rng.random_range(0.1..0.5) } else { 0.0 };
+            b.commands.spawn((Mesh3d(tyre_mesh.clone()), MeshMaterial3d(tyre_m.clone()), Transform::from_translation(p + Vec3::Y * (0.14 + tilt * 0.3)).with_rotation(Quat::from_euler(EulerRot::YXZ, rng.random_range(0.0..tau), tilt, 0.0)), LevelEntity));
+        } else {
+            for q in 0..rng.random_range(2..5) {
+                b.commands.spawn((Mesh3d(plank_mesh.clone()), MeshMaterial3d(cardboard.clone()), Transform::from_translation(p + Vec3::new(q as f32 * 0.4, 0.04 + q as f32 * 0.04, rng.random_range(-0.3..0.3))).with_rotation(Quat::from_rotation_y(rng.random_range(0.0..tau))), NotShadowCaster, LevelEntity));
+            }
+        }
+    }
+
+    // sagging power / telecom cables across the avenues (cheap: 8 shared-mesh segments each) + a few dangling ends
+    let cyl = b.meshes.add(Cylinder::new(0.03, 1.0));
+    for _ in 0..26 {
+        let k = rng.random_range(-GRID..GRID) as f32 + 0.5;
+        let t = rng.random_range(-HALF + 30.0..HALF - 30.0);
+        let (y0, y1) = (rng.random_range(8.0..16.0f32), rng.random_range(8.0..16.0f32));
+        let half = rng.random_range(10.0..13.0f32);
+        let sag = rng.random_range(0.6..1.8f32);
+        let along_x = rng.random_bool(0.5);
+        let pt = |u: f32| -> Vec3 {
+            let off = (u - 0.5) * 2.0 * half;
+            let y = y0 + (y1 - y0) * u - sag * 4.0 * u * (1.0 - u);
+            if along_x { Vec3::new(k * PITCH + off, y, t) } else { Vec3::new(t, y, k * PITCH + off) }
+        };
+        if pt(0.5).xz().length() < ARENA_R + 8.0 { continue; }
+        for wire in 0..2 {
+            let lat = wire as f32 * 0.35;
+            for sgm in 0..8 {
+                let (a, bb) = (pt(sgm as f32 / 8.0), pt((sgm + 1) as f32 / 8.0));
+                let (a, bb) = if along_x { (a + Vec3::Z * lat, bb + Vec3::Z * lat) } else { (a + Vec3::X * lat, bb + Vec3::X * lat) };
+                let d = bb - a;
+                b.commands.spawn((Mesh3d(cyl.clone()), MeshMaterial3d(lamp_pole.clone()), Transform::from_translation((a + bb) * 0.5).with_rotation(Quat::from_rotation_arc(Vec3::Y, d.normalize())).with_scale(Vec3::new(1.0, d.length(), 1.0)), NotShadowCaster, LevelEntity));
+            }
+        }
     }
     // street lamps: sodium-orange (some flickering-dead), cold fluorescent at corners
     for k in 0..46 {
@@ -1295,14 +1472,14 @@ fn build_city(
             b.commands.spawn((Mesh3d(drum_mesh.clone()), MeshMaterial3d(barrel_m.clone()), Transform::from_translation(q + Vec3::Y * 0.45), LevelEntity));
         }
         b.fire(&fx, p + Vec3::new(0.0, 1.0, 0.3), 1.0, &mut rng, true);
-        b.smoke(&mut mats, &fx, p + Vec3::Y * 1.8, 9, 1.6, 1.2, 0.36, &mut rng);
+        b.smoke(&mut mats, &fx, p + Vec3::Y * 1.8, 12, 1.9, 1.5, 0.5, &mut rng);
         b.commands.spawn((Mesh3d(decal_plane.clone()), MeshMaterial3d(dm_scorch.clone()), Transform::from_translation(p + Vec3::Y * 0.009).with_scale(Vec3::new(7.0, 1.0, 7.0)), NotShadowCaster, LevelEntity));
     }
     // tower fires: smoke columns rising above the skyline
     for (fp, fs) in fires.iter().take(8) { info!("city: tower fire at {fp:?} scale {fs}"); }
     for (k, (fp, fs)) in fires.iter().enumerate() {
         if k % 2 == 0 {
-            b.smoke(&mut mats, &fx, *fp + Vec3::Y * 2.0, 34, 20.0 + fs * 2.0, 5.0, 0.55, &mut rng);
+            b.smoke(&mut mats, &fx, *fp + Vec3::Y * 2.0, 44, 24.0 + fs * 2.0, 5.5, 0.9, &mut rng);
         }
     }
     // barricades: rows of jersey barriers

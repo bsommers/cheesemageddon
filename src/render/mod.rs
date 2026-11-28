@@ -112,23 +112,24 @@ impl LookPreset {
     }
     pub fn desert() -> Self {
         Self {
-            sun_dir: Vec3::new(-0.6, -0.16, 0.77).normalize(),
-            sun_color: Color::srgb(1.0, 0.64, 0.34),
-            illuminance: 75_000.0,
-            sky_sun_gain: 300.0,
-            sky_tint: Vec3::new(1.2, 1.0, 0.95),
-            ambient: Color::srgb(0.55, 0.6, 0.72),
-            fog_color: Color::srgb(0.8, 0.58, 0.42),
-            fog_density: 0.0015,
-            exposure: 13.9,
+            // high afternoon sun from front-right: strong directional shadows, near-neutral warm-white light
+            sun_dir: Vec3::new(-0.62, -0.52, 0.58).normalize(),
+            sun_color: Color::srgb(1.0, 0.87, 0.7),
+            illuminance: 85_000.0,
+            sky_sun_gain: 260.0,
+            sky_tint: Vec3::new(0.9, 0.92, 1.1),
+            ambient: Color::srgb(0.55, 0.62, 0.78),
+            fog_color: Color::srgb(0.6, 0.58, 0.58),
+            fog_density: 0.0009,
+            exposure: 13.4,
             sky_hdr: Some("textures/sky/wasteland_sunset.hdr"),
             sky_yaw: 0.0,
-            sky_brightness: 4200.0,
-            env_intensity: 3600.0,
+            sky_brightness: 2200.0,
+            env_intensity: 3000.0,
             sun_from_sky: false,
-            ambient_brightness: 15.0,
-            saturation: 1.03,
-            contrast: 1.2,
+            ambient_brightness: 14.0,
+            saturation: 0.98,
+            contrast: 1.28,
             temperature: 0.0,
             ..Self::neutral()
         }
@@ -179,7 +180,7 @@ impl LookPreset {
             sky_tint: Vec3::new(1.45, 0.98, 0.72),
             ambient: Color::srgb(0.45, 0.55, 0.8),
             fog_color: Color::srgb(0.33, 0.38, 0.47),
-            fog_density: 0.0042,
+            fog_density: 0.0048,
             exposure: 13.7,
             sky_hdr: Some("textures/sky/overcast_city.hdr"),
             sky_brightness: 5200.0,
@@ -316,7 +317,7 @@ fn fog_for(p: &LookPreset) -> DistanceFog {
 /// Per-level post-FX grade (kept out of the level preset fns so look tuning and post tuning don't collide).
 fn post_tune(l: LevelId, p: &mut LookPreset) {
     match l {
-        LevelId::Desert => { p.temperature = 0.04; p.tint = 0.02; p.shadow_gamma = 1.1; p.highlight_gain = 0.96; p.grain = 0.018; p.dof_aperture = 1.5; }
+        LevelId::Desert => { p.temperature = -0.02; p.tint = 0.02; p.shadow_gamma = 1.18; p.highlight_gain = 0.94; p.grain = 0.018; p.dof_aperture = 1.5; }
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
         LevelId::City => { p.temperature = -0.13; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }

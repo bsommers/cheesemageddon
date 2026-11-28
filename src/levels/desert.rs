@@ -130,24 +130,26 @@ fn sstep(a: f32, b: f32, x: f32) -> f32 {
 /// Terrain albedo (linear-ish multiplier on the sand texture) and playa-overlay mask, blended by slope/height/noise.
 fn terrain_color(x: f32, z: f32, h: f32, ny: f32) -> (Vec3, f32) {
     let fine = vnoise(x * 0.9, z * 0.9) * 0.5 + vnoise(x * 0.23, z * 0.23) * 0.5;
-    let sand_a = Vec3::new(1.08, 0.95, 0.76);
-    let sand_b = Vec3::new(0.84, 0.68, 0.52);
+    let sand_a = Vec3::new(0.98, 0.9, 0.78);
+    let sand_b = Vec3::new(0.7, 0.62, 0.55);
     let ripple = ((x * 0.35 + z * 0.12 + fbm(x * 0.05, z * 0.05) * 9.0).sin() * 0.5 + 0.5) * 0.18;
-    let mut c = sand_a.lerp(sand_b, (fbm(x * 0.02 + 9.0, z * 0.02) * 1.6 - 0.2).clamp(0.0, 1.0)) * (0.9 + ripple + fine * 0.14);
+    let mut c = sand_a.lerp(sand_b, (fbm(x * 0.02 + 9.0, z * 0.02) * 1.6 - 0.2).clamp(0.0, 1.0)) * (0.9 + ripple + fine * 0.14) * (0.78 + 0.5 * fbm(x * 0.007 + 31.0, z * 0.007 - 5.0)) * (0.92 + 0.16 * vnoise(x * 2.7, z * 2.7));
     // gravel / desert pavement
     let gp = sstep(0.55, 0.70, fbm(x * 0.035 - 4.0, z * 0.035 + 2.0));
-    let gravel = Vec3::new(0.52, 0.45, 0.38) * (0.7 + fine * 0.7);
+    let gravel = Vec3::new(0.46, 0.42, 0.38) * (0.7 + fine * 0.7);
     c = c.lerp(gravel, gp * 0.85);
     // playa mask: pale cracked clay in low flat basins
     let pm = sstep(0.52, 0.64, fbm(x * 0.022 + 21.0, z * 0.022 - 13.0)) * sstep(0.7, 0.95, ny) * (1.0 - sstep(3.0, 9.0, h));
-    let playa = Vec3::new(1.05, 0.9, 0.74) * (0.85 + fine * 0.25);
+    let playa = Vec3::new(1.0, 0.92, 0.8) * (0.85 + fine * 0.25);
     c = c.lerp(playa, pm * 0.8);
     // steep slopes and height: strata rock
     let slope = 1.0 - sstep(0.62, 0.9, ny);
     let band = ((h * 1.7 + fbm(x * 0.06, z * 0.06) * 5.0).sin() * 0.5 + 0.5).powf(1.5);
-    let rock = Vec3::new(0.72, 0.38, 0.24).lerp(Vec3::new(0.98, 0.78, 0.55), band) * (0.8 + fine * 0.4);
+    let rock = Vec3::new(0.5, 0.38, 0.32).lerp(Vec3::new(0.8, 0.7, 0.6), band) * (0.8 + fine * 0.4);
     c = c.lerp(rock, slope.max(sstep(8.0, 22.0, h) * 0.5));
-    (c, pm)
+    // the source sand texture is strongly orange: pull the vertex tint towards grey so the ground reads as dusty tan
+    let l = c.dot(Vec3::new(0.3, 0.59, 0.11));
+    (Vec3::splat(l).lerp(c, 0.7) * Vec3::new(1.0, 1.0, 1.1), pm)
 }
 
 /// Heightfield terrain. `playa` = overlay copy whose vertex alpha is the cracked-clay mask.
@@ -170,7 +172,7 @@ fn build_terrain(playa: bool) -> Mesh {
             uv.push([x, z]);
             let (c, pm) = terrain_color(x, z, h, nv.y);
             if playa {
-                col.push([0.9, 0.82, 0.72, (pm * 1.4).clamp(0.0, 1.0)]);
+                col.push([0.5, 0.6, 0.8, (pm * 1.4).clamp(0.0, 1.0)]);
             } else {
                 col.push([c.x, c.y, c.z, 1.0]);
             }
@@ -315,12 +317,12 @@ fn rock_mesh(seed: u32, size: Vec3) -> Mesh {
             let hy = q.y / half.y.max(0.1);
             let band = ((q.y * 1.3 + n1 * 3.0 + s).sin() * 0.5 + 0.5).powf(1.3);
             let fine = ((q.y * 7.0 + n2 * 6.0).sin() * 0.5 + 0.5) * 0.18;
-            let tone = Vec3::new(0.62, 0.36, 0.26).lerp(Vec3::new(0.86, 0.64, 0.46), (band * 2.0).min(1.0)).lerp(Vec3::new(0.95, 0.84, 0.66), (band * 2.0 - 1.0).clamp(0.0, 1.0));
+            let tone = Vec3::new(0.5, 0.34, 0.27).lerp(Vec3::new(0.76, 0.6, 0.47), (band * 2.0).min(1.0)).lerp(Vec3::new(0.88, 0.78, 0.64), (band * 2.0 - 1.0).clamp(0.0, 1.0));
             let c = tone * (0.8 + fine + n3 * 0.5);
             let dust = (1.0 - sstep(-0.9, -0.2, hy)) * 0.55; // sand drift at the base
-            let c = c.lerp(Vec3::new(0.95, 0.76, 0.55), dust);
+            let c = c.lerp(Vec3::new(0.85, 0.72, 0.58), dust);
             let top = sstep(0.55, 0.95, d.y) * 0.35; // sun-bleached tops
-            let c = c.lerp(Vec3::new(1.05, 0.9, 0.7), top);
+            let c = c.lerp(Vec3::new(0.95, 0.85, 0.72), top);
             cols.push([c.x, c.y, c.z, 1.0]);
         }
     }
@@ -399,7 +401,7 @@ fn dust_texture() -> Image {
             let vert = sstep(0.0, 0.18, v) * (1.0 - sstep(0.55, 1.0, v));
             let a = (sstep(0.3, 0.75, n) * vert).clamp(0.0, 1.0);
             let shade = 0.75 + 0.5 * (1.0 - v);
-            d.extend_from_slice(&[(255.0 * 0.9 * shade).min(255.0) as u8, (255.0 * 0.62 * shade) as u8, (255.0 * 0.40 * shade) as u8, (a * 215.0) as u8]);
+            d.extend_from_slice(&[(255.0 * 0.78 * shade).min(255.0) as u8, (255.0 * 0.66 * shade) as u8, (255.0 * 0.54 * shade) as u8, (a * 215.0) as u8]);
         }
     }
     let mut img = Image::new(
@@ -473,17 +475,18 @@ fn build_desert(
     let a = &*assets;
 
     // Ground: sand with vertex-colour dirt/rock variation, a cracked highway, and a far plane to the horizon.
-    let ground = materials.add(pbr(a, &["sand_dune"], Color::srgb(1.0, 0.95, 0.9), 1.0, 0.0, 1.0 / 4.0));
+    let ground = materials.add(StandardMaterial { reflectance: 0.2, ..pbr(a, &["sand_dune"], Color::srgb(0.8, 0.84, 0.9), 1.0, 0.0, 1.0 / 4.0) });
     commands.spawn((Mesh3d(meshes.add(build_terrain(false))), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
     let playa_mat = {
         let mut g = pbr(a, &["cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 3.0);
         g.alpha_mode = AlphaMode::Blend;
+        g.reflectance = 0.15;
         materials.add(g)
     };
     commands.spawn((Mesh3d(meshes.add(build_terrain(true))), MeshMaterial3d(playa_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
     let far_mat = {
         let mut g = materials.get(&ground).cloned().unwrap_or_default();
-        g.base_color = Color::srgb(0.8, 0.72, 0.62);
+        g.base_color = Color::srgb(0.7, 0.67, 0.63);
         g.uv_transform = bevy::math::Affine2::from_scale(Vec2::splat(6000.0 / 5.0));
         materials.add(g)
     };
@@ -494,13 +497,13 @@ fn build_desert(
         bevy::light::NotShadowCaster,
         LevelEntity,
     ));
-    let road_mat = materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(0.75, 0.72, 0.7), 1.0, 0.0, 1.0));
+    let road_mat = materials.add(StandardMaterial { reflectance: 0.12, ..pbr(a, &["asphalt_cracked"], Color::srgb(0.42, 0.41, 0.4), 1.0, 0.0, 1.0) });
     commands.spawn((Mesh3d(meshes.add(build_road())), MeshMaterial3d(road_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
 
     let m = Mats {
         rust: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.85, 0.72, 0.65), 0.6, 0.4, 0.4)),
         rust2: materials.add(pbr(a, &["rusted_corrugated_metal"], Color::srgb(0.8, 0.75, 0.7), 0.7, 0.45, 0.35)),
-        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.9, 0.86, 0.82), 1.0, 0.0, 0.18)),
+        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.72, 0.74, 0.8), 1.0, 0.0, 0.18)),
         wood: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.38, 0.32, 0.28), 1.0, 0.0, 0.5)),
         concrete: materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(1.1, 1.05, 0.95), 1.0, 0.0, 0.25)),
         barrel: materials.add(StandardMaterial { base_color: Color::srgb(0.25, 0.28, 0.2), perceptual_roughness: 0.6, metallic: 0.7, ..default() }),
@@ -539,7 +542,7 @@ fn build_desert(
     ));
     // dust haze
     commands.spawn((
-        FogVolume { fog_color: Color::srgb(1.0, 0.72, 0.45), density_factor: 0.0045, scattering: 0.6, absorption: 0.04, ..default() },
+        FogVolume { fog_color: Color::srgb(0.85, 0.76, 0.66), density_factor: 0.0035, scattering: 0.6, absorption: 0.04, ..default() },
         Transform::from_scale(Vec3::new(420.0, 30.0, 420.0)).with_translation(Vec3::Y * 12.0),
         LevelEntity,
     ));
@@ -549,7 +552,7 @@ fn build_desert(
     let dust_tex = images.add(dust_texture());
     let dust_mat = materials.add(StandardMaterial {
         base_color_texture: Some(dust_tex),
-        base_color: Color::srgb(1.0, 0.85, 0.7),
+        base_color: Color::srgb(0.85, 0.8, 0.75),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
@@ -755,6 +758,20 @@ fn build_desert(
             Transform::from_xyz(x, s * 0.2, z).with_rotation(Quat::from_rotation_y(rng.range(0.0, TAU))).with_scale(Vec3::new(s * 1.3, s, s)),
             LevelEntity,
         ));
+    }
+    // scattered debris: rusted sheet-metal scraps, concrete chunks, tyres, half-buried planks (shared meshes)
+    let scrap = b.meshes.add(crate::render::mats::metric_cuboid(Vec3::new(1.6, 0.05, 1.0)));
+    let chunk = b.meshes.add(crate::render::mats::metric_cuboid(Vec3::new(0.7, 0.4, 0.5)));
+    let plank = b.meshes.add(crate::render::mats::metric_cuboid(Vec3::new(2.2, 0.08, 0.2)));
+    let tyre = b.meshes.add(Torus::new(0.14, 0.34));
+    for i in 0..150 {
+        let (x, z) = (rng.range(-88.0, 88.0), rng.range(-172.0, 76.0));
+        if (x * x + (z + 150.0).powi(2)) < 400.0 { continue; }
+        let s = rng.range(0.6, 1.6);
+        let tilt = Quat::from_euler(EulerRot::YXZ, rng.range(0.0, TAU), rng.range(-0.25, 0.25), rng.range(-0.25, 0.25));
+        let (mesh, mat, y) = match i % 4 { 0 => (&scrap, &m.burnt, 0.06), 1 => (&chunk, &m.concrete, 0.12), 2 => (&plank, &m.wood, 0.05), _ => (&tyre, &m.tyre, 0.14) };
+        let sc = if i % 4 == 3 { Vec3::splat(1.0) } else { Vec3::splat(s) };
+        b.c.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), Transform::from_xyz(x, y, z).with_rotation(tilt).with_scale(sc), LevelEntity));
     }
     let bush_mesh = b.meshes.add(rock_mesh(900, Vec3::new(1.0, 0.8, 1.0)));
     for _ in 0..140 {
