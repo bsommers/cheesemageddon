@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cheesemageddon</title><meta name="description" content="Post-apocalyptic cat FPS in Rust and Bevy with optional Solari ray tracing. Save Jesse the Grey from radioactive cheese.">
+<link rel="stylesheet" href="style.css"></head><body>
+<nav><div class="wrap"><b>CHEESEMAGEDDON</b><a href="#story">Story</a><a href="#characters">Characters</a><a href="#levels">Levels</a><a href="#features">Features</a><a href="#controls">Controls</a><a href="#download">Download</a><a href="#links">Links</a></div></nav>
+<header class="hero"><div class="bg"></div><canvas id="dust" class="dust"></canvas><div class="txt">
+<h1>Cheese<br>mageddon</h1><p>The cheese wars ended the world. Super Colby, one very angry cat, is going to end the cheese.</p>
+<a class="btn" href="#download">Get it</a><a class="btn alt" href="#levels">See the wastes</a></div></header>
+<div class="haz"></div>
+<section id="story"><div class="wrap"><span class="cheese">&#129472;</span><h2>The story</h2>
+<p>The cheese wars are over, and cheese won. Radioactive wedges glow across the wastes, and the rats and mice have mutated into an army. You are <b>Super Colby</b>, an orange cat with a Cheese Blaster. At the end of every level, <b>Jesse the Grey</b> (a dilute tortie) is trapped in a cage of glowing radioactive cheese. Reach her, survive the radiation, hold <kbd>E</kbd> to set her free. In Downtown Cheddar City the boss, <b>Perring Parkway Pete</b>, stands in your way.</p>
+<p><span class="tag">GOOD CHEESE</span> heals you. <span class="tag">RADIOACTIVE CHEESE</span> irradiates you; at 100 dose, you die. Listen for the Geiger counter.</p>
+<div class="warn"><b>Native game, not a browser game.</b> There is no play-in-browser version. Build it from source or download the Linux release. Early prototype: expect rough edges.</div></div></section>
+<section id="characters" style="background:rgba(0,0,0,.25)"><div class="wrap"><h2>Characters</h2><div class="grid">
+<div class="card"><img loading="lazy" src="img/characters.jpg" data-full="img/characters.jpg" alt="Super Colby"><h3>Super Colby</h3><p><span class='tag'>PLAYER</span></p><p>Cat hero with the Cheese Blaster. Seen in the menu and HUD; you play in first person. The screenshot shows Fatniss, a mouse, Jesse's cage and a rat.</p></div>
+<div class="card"><img loading="lazy" src="img/ch_jesse.jpg" data-full="img/ch_jesse.jpg" alt="Jesse the Grey"><h3>Jesse the Grey</h3><p><span class='tag'>RESCUE</span></p><p>A dilute tortie held in a radioactive-cheese cage. Hold E near her to break the cage (on the boss level, Pete must fall first).</p></div>
+<div class="card"><img loading="lazy" src="img/ch_pete.jpg" data-full="img/ch_pete.jpg" alt="Perring Parkway Pete"><h3>Perring Parkway Pete</h3><p><span class='tag'>BOSS</span></p><p>A hulking rat. Three phases: stalk, telegraphed charge, boxing slam shockwave with summoned rats at 66% and 33% health.</p></div>
+<div class="card"><img loading="lazy" src="img/fatniss_3q.jpg" data-full="img/fatniss_3q.jpg" alt="Fatniss Colberdeen"><h3>Fatniss Colberdeen</h3><p><span class='tag'>ALLY</span></p><p>Archer from The Hunker Games. Follows you, invulnerable, shoots hostiles within range. Procedural Blender model.</p></div>
+<div class="card"><img loading="lazy" src="img/ch_rat.jpg" data-full="img/ch_rat.jpg" alt="Rats, mice &amp; brutes"><h3>Rats, mice &amp; brutes</h3><p><span class='tag'>ENEMY</span></p><p>Mice are fast and weak, rats medium, brutes slow and tanky. Green glowing eyes. Procedural meshes.</p></div>
+</div></div></section>
+<section id="levels"><div class="wrap"><h2>Four levels</h2>
+<div class="level"><h3>1. The Glowing Wastes</h3><p>Desert highway, rusted wrecks, rock spires, a sunset HDRI.</p><div class="gal"><img loading="lazy" src="img/desert.jpg" data-full="img/desert.jpg" alt="Glowing Wastes"><img loading="lazy" src="img/desert_vista.jpg" data-full="img/desert_vista.jpg" alt="Wasteland vista"><img loading="lazy" src="img/characters.jpg" data-full="img/characters.jpg" alt="Wasteland cast"></div></div>
+<div class="level"><h3>2. Vault 11-Brie</h3><p>A claustrophobic concrete bunker with grated floors and rusty pipes.</p><div class="gal"><img loading="lazy" src="img/bunker.jpg" data-full="img/bunker.jpg" alt="Vault 11-Brie"></div></div>
+<div class="level"><h3>3. Gouda-Mind Datacenter</h3><p>Server aisles, the Gouda-Mind core, a UPS room and a coolant leak.</p><div class="gal"><img loading="lazy" src="img/datacenter.jpg" data-full="img/datacenter.jpg" alt="Datacenter"><img loading="lazy" src="img/datacenter_aisle.jpg" data-full="img/datacenter_aisle.jpg" alt="Server aisle"><img loading="lazy" src="img/datacenter_core.jpg" data-full="img/datacenter_core.jpg" alt="Gouda-Mind core"><img loading="lazy" src="img/datacenter_leak.jpg" data-full="img/datacenter_leak.jpg" alt="Coolant leak"><img loading="lazy" src="img/datacenter_ups.jpg" data-full="img/datacenter_ups.jpg" alt="UPS room"></div></div>
+<div class="level"><h3>4. Downtown Cheddar City</h3><p>Ruined skyline, cobbled plaza, and Perring Parkway Pete.</p><div class="gal"><img loading="lazy" src="img/city.jpg" data-full="img/city.jpg" alt="Downtown Cheddar City"><img loading="lazy" src="img/ch_pete.jpg" data-full="img/ch_pete.jpg" alt="Pete in the plaza"></div></div>
+</div></section>
+<section id="features" style="background:rgba(0,0,0,.25)"><div class="wrap"><h2>Features</h2><div class="feat">
+<div><h3>Solari ray tracing</h3><p>Pass <code>--rt</code> (or press F1) for Bevy Solari ray-traced lighting on RTX 20+ / RDNA2+ class GPUs. No support? It logs a warning and stays on raster.</p></div>
+<div><h3>PBR everywhere</h3><p>CC0 Poly Haven textures with color, normal and roughness maps on every surface.</p></div>
+<div><h3>HDRI skies</h3><p>Wasteland sunset, overcast city and dim indoor HDRIs drive image-based lighting.</p></div>
+<div><h3>Post stack</h3><p>SSAO, TAA, bloom, volumetric fog, AgX tonemapping and a vignette in raster mode.</p></div>
+<div><h3>Radiation gameplay</h3><p>Radiation zones, Geiger audio, good vs radioactive cheese.</p></div>
+<div><h3>Rust + Bevy 0.20</h3><p>One plugin per module behind a shared contract; unit-tested pure logic.</p></div>
+</div>
+<p style="margin-top:20px">Built by a swarm of Claude agents with a human steering. About 15 tracked agent sessions, an <em>estimated</em> 48M tokens (mostly cache reads) and roughly $32 at list prices. Prototype quality.</p></div></section>
+<section id="controls"><div class="wrap"><h2>Controls</h2><table>
+<tr><th>Input</th><th>Action</th></tr>
+<tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>Move / look</td></tr>
+<tr><td><kbd>Shift</kbd></td><td>Sprint</td></tr><tr><td><kbd>Space</kbd></td><td>Jump</td></tr>
+<tr><td>Left mouse</td><td>Fire Cheese Blaster</td></tr><tr><td><kbd>R</kbd></td><td>Reload</td></tr>
+<tr><td>Hold <kbd>E</kbd></td><td>Free Jesse</td></tr><tr><td><kbd>F1</kbd></td><td>Toggle ray tracing</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Pause</td></tr><tr><td>Menu <kbd>1</kbd>-<kbd>4</kbd>, <kbd>Enter</kbd>, <kbd>Q</kbd></td><td>Pick level / start / quit</td></tr></table>
+<p>Flags: <code>--level desert|bunker|datacenter|city</code>, <code>--rt</code>, <code>--no-rt</code>, <code>--shot out.png</code>.</p></div></section>
+<section id="download" style="background:rgba(0,0,0,.25)"><div class="wrap"><h2>Download &amp; install</h2>
+<p><a class="btn" href="https://github.com/bsommers/cheesemageddon/releases/tag/v0.1.0">Linux x86_64 v0.1.0 (pre-release)</a></p>
+<pre>tar xzf cheesemageddon-v0.1.0-linux-x86_64.tar.gz
+cd cheesemageddon-v0.1.0-linux-x86_64
+./cheesemageddon --level desert</pre>
+<p>Run from inside the extracted folder (it needs the <code>assets/</code> folder beside it).</p>
+<h3>Build from source (Linux)</h3>
+<pre>sudo apt install build-essential pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev
+git clone https://github.com/bsommers/cheesemageddon &amp;&amp; cd cheesemageddon
+cargo run --release            # add -- --rt for ray tracing</pre>
+<h3>Windows 11 / NVIDIA</h3>
+<div class="warn"><b>Untested.</b> No Windows binary is published and the game has not yet been run on Windows or NVIDIA hardware. It uses no Linux-only dependencies, so it should build with the MSVC toolchain.</div>
+<pre>rustup default stable
+cargo build --release
+.\target\release\cheesemageddon.exe --level desert</pre>
+<p>Run from the repo folder. For ray tracing use an RTX 20-series or newer with current drivers and try <code>--rt</code>; on hybrid laptops set <code>WGPU_POWER_PREF=high</code>, and try <code>WGPU_BACKEND=vulkan</code> or <code>dx12</code>. Reports welcome.</p></div></section>
+<section id="links"><div class="wrap"><h2>Links</h2><ul>
+<li><a href="https://github.com/bsommers/cheesemageddon">Source repository</a></li>
+<li><a href="https://github.com/bsommers/cheesemageddon-assets">Asset library</a></li>
+<li><a href="https://github.com/bsommers/cheesemageddon/tree/master/docs">Documentation</a></li>
+<li><a href="https://github.com/bsommers/cheesemageddon/releases">Releases</a></li></ul></div></section>
+<div class="haz"></div><footer>Cheesemageddon. Textures CC0 via Poly Haven. No trackers, no cookies.</footer>
+<div class="geiger"><i></i><span id="cpm">20</span> CPM</div>
+<div id="lb"><img alt=""><span></span></div><script src="main.js"></script></body></html>
