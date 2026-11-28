@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::core::*;
+use super::bunker::fx;
 
 pub struct DatacenterPlugin;
 impl Plugin for DatacenterPlugin {
@@ -358,6 +359,32 @@ pub fn text_pixels(text: &str, scale: u32) -> (u32, u32, Vec<u8>) {
     (w, h, px)
 }
 
+/// Turns hard 1-bit sign pixels into a soft neon tube look: blurred halo + bright core (white -> 0..255 grey).
+fn soften_glow(w: u32, h: u32, px: &mut [u8]) {
+    let (w, h) = (w as usize, h as usize);
+    let src: Vec<f32> = (0..w * h).map(|i| px[i * 4] as f32 / 255.0).collect();
+    let blur = |inp: &[f32], r: i32| -> Vec<f32> {
+        let mut tmp = vec![0.0f32; w * h];
+        let mut out = vec![0.0f32; w * h];
+        for y in 0..h { for x in 0..w {
+            let mut a = 0.0; for k in -r..=r { a += inp[y * w + (x as i32 + k).clamp(0, w as i32 - 1) as usize]; }
+            tmp[y * w + x] = a / (2 * r + 1) as f32;
+        } }
+        for y in 0..h { for x in 0..w {
+            let mut a = 0.0; for k in -r..=r { a += tmp[(y as i32 + k).clamp(0, h as i32 - 1) as usize * w + x]; }
+            out[y * w + x] = a / (2 * r + 1) as f32;
+        } }
+        out
+    };
+    let core = blur(&src, 1);
+    let halo = blur(&src, 5);
+    for i in 0..w * h {
+        let v = (core[i] * 1.3 + halo[i] * 1.1).clamp(0.0, 1.0);
+        let g = (v * 255.0) as u8;
+        px[i * 4] = g; px[i * 4 + 1] = g; px[i * 4 + 2] = g;
+    }
+}
+
 // ---------------------------------------------------------------- components / resources
 
 #[derive(Component)]
@@ -397,6 +424,7 @@ struct M {
     eye: Handle<StandardMaterial>,
     cable: Handle<StandardMaterial>,
     rack_faces: Vec<Handle<StandardMaterial>>,
+    plasma: Handle<StandardMaterial>,
 }
 
 fn repeat_settings(s: &mut ImageLoaderSettings) { s.sampler = ImageSampler::Descriptor(repeat_sampler()); }
@@ -415,8 +443,25 @@ fn pbr(server: &AssetServer, mats: &mut Assets<StandardMaterial>, name: &str, ti
                 repeat_settings(s);
             }).load(format!("textures/bunker/{name}_normal.jpg")));
         }
+        // grayscale rough map (G = roughness, B = metallic) is only safe for dielectrics
+        if tex_exists(name, "rough") && metallic < 0.05 {
+            m.metallic_roughness_texture = Some(server.load_builder().with_settings(|s: &mut ImageLoaderSettings| {
+                s.is_srgb = false;
+                repeat_settings(s);
+            }).load(format!("textures/bunker/{name}_rough.jpg")));
+        }
     }
     mats.add(m)
+}
+
+/// Glossy dark tile floor, alpha-blended so the mirrored scene beneath shows through as a planar reflection.
+fn floor_mat(server: &AssetServer, mats: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+    let h = pbr(server, mats, "tile_floor_dirty", Color::srgba(0.40, 0.44, 0.52, 0.86), 0.42, 0.0);
+    if let Some(mut m) = mats.get_mut(&h) {
+        m.alpha_mode = AlphaMode::Blend;
+        m.depth_bias = -5000.0; // sort behind decals/cones
+    }
+    h
 }
 
 fn emissive(mats: &mut Assets<StandardMaterial>, base: Color, e: LinearRgba) -> Handle<StandardMaterial> {
@@ -459,9 +504,9 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
         }
     }
 
-    let cheese_e = LinearRgba::rgb(1.5, 0.85, 0.08);
-    let cheese = m.add(StandardMaterial { base_color: Color::srgb(1.0, 0.72, 0.12), emissive: cheese_e, perceptual_roughness: 0.35, ..default() });
-    let rim_e = LinearRgba::rgb(5.0, 2.0, 0.1);
+    let cheese_e = LinearRgba::rgb(1.7, 0.55, 0.03);
+    let cheese = m.add(StandardMaterial { base_color: Color::srgb(0.8, 0.5, 0.08), emissive: cheese_e, perceptual_roughness: 0.35, ..default() });
+    let rim_e = LinearRgba::rgb(4.5, 1.1, 0.05);
     let cheese_rim = m.add(StandardMaterial { base_color: Color::srgb(0.9, 0.5, 0.05), emissive: rim_e, perceptual_roughness: 0.4, ..default() });
     let eye_e = LinearRgba::rgb(22.0, 2.0, 16.0);
     let eye = m.add(StandardMaterial { base_color: Color::srgb(1.0, 0.3, 0.9), emissive: eye_e, ..default() });
@@ -470,8 +515,8 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
     anim.core.push((eye.clone(), eye_e, 2.0));
 
     let mats = M {
-        floor: pbr(server, m, "tile_floor_dirty", Color::srgb(0.55, 0.6, 0.68), 0.55, 0.1),
-        wall: pbr(server, m, "concrete_wall", Color::srgb(0.38, 0.42, 0.5), 0.9, 0.0),
+        floor: floor_mat(server, m),
+        wall: pbr(server, m, "concrete_wall", Color::srgb(0.34, 0.37, 0.43), 1.0, 0.0),
         ceiling: pbr(server, m, "concrete_wall", Color::srgb(0.2, 0.22, 0.27), 0.9, 0.0),
         plate: pbr(server, m, "metal_plate_riveted", Color::srgb(0.55, 0.6, 0.66), 0.5, 0.85),
         grate: pbr(server, m, "grated_metal", Color::srgb(0.6, 0.65, 0.7), 0.5, 0.8),
@@ -485,7 +530,7 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
         magenta_dim: emissive(m, Color::srgb(0.04, 0.01, 0.03), LinearRgba::rgb(1.4, 0.1, 1.0)),
         green: emissive(m, Color::srgb(0.2, 0.9, 0.2), LinearRgba::rgb(0.8, 6.0, 0.5)),
         green_glass: m.add(StandardMaterial { base_color: Color::srgba(0.4, 0.9, 0.4, 0.3), alpha_mode: AlphaMode::Blend, emissive: LinearRgba::rgb(0.2, 1.2, 0.2), perceptual_roughness: 0.05, ..default() }),
-        amber: emissive(m, Color::srgb(1.0, 0.5, 0.1), LinearRgba::rgb(8.0, 3.0, 0.3)),
+        amber: emissive(m, Color::srgb(1.0, 0.5, 0.1), LinearRgba::rgb(6.0, 1.5, 0.08)),
         red: emissive(m, Color::srgb(1.0, 0.1, 0.05), LinearRgba::rgb(10.0, 0.4, 0.2)),
         panel: emissive(m, Color::srgb(0.05, 0.06, 0.08), LinearRgba::rgb(0.5, 0.75, 1.2)),
         hazard: m.add(StandardMaterial { base_color_texture: Some(stripes), uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(0.5)), perceptual_roughness: 0.7, ..default() }),
@@ -495,6 +540,7 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
         eye,
         cable: m.add(solid(Color::srgb(0.03, 0.03, 0.035), 0.7, 0.1)),
         rack_faces,
+        plasma: m.add(StandardMaterial { base_color: Color::BLACK, emissive: LinearRgba::rgb(0.9, 3.8, 0.8), emissive_texture: Some(images.add(fx::emissive_noise_image(3))), perceptual_roughness: 0.2, ..default() }),
     };
     (mats, anim)
 }
@@ -533,10 +579,23 @@ struct B<'a, 'w, 's> {
     cmd: &'a mut Commands<'w, 's>,
     meshes: &'a mut Assets<Mesh>,
     cache: HashMap<MeshKey, Handle<Mesh>>,
+    ucyl: Option<Handle<Mesh>>,
+    /// When set, every spawned mesh also gets a y-mirrored twin below the (semi-transparent) floor = planar reflection.
+    mirror: bool,
 }
 
 impl B<'_, '_, '_> {
     fn spawn(&mut self, mesh: Handle<Mesh>, mat: &Mat, tf: Transform) -> Entity {
+        if self.mirror {
+            let q = tf.rotation;
+            self.cmd.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(mat.clone()),
+                Transform { translation: Vec3::new(tf.translation.x, -tf.translation.y, tf.translation.z), rotation: Quat::from_xyzw(-q.x, q.y, -q.z, q.w), scale: Vec3::new(tf.scale.x, -tf.scale.y, tf.scale.z) },
+                bevy::light::NotShadowCaster,
+                LevelEntity,
+            ));
+        }
         self.cmd.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), tf, LevelEntity)).id()
     }
     fn cube(&mut self, c: Vec3, s: Vec3, mat: &Mat) -> Entity {
@@ -570,12 +629,26 @@ impl B<'_, '_, '_> {
         ));
         if let Some(f) = f { e.insert(f); }
     }
+    /// Cylinder of radius scale.x, height scale.y from one shared unit mesh.
+    fn unit_cyl(&mut self, c: Vec3, scale: Vec3, rot: Quat, mat: &Mat) -> Entity {
+        let mesh = self.ucyl.get_or_insert_with(|| self.meshes.add(Cylinder::new(1.0, 1.0))).clone();
+        self.spawn(mesh, mat, Transform::from_translation(c).with_rotation(rot).with_scale(scale))
+    }
+    /// Sagging cable made of short cylinder segments.
+    fn cable(&mut self, a: Vec3, c: Vec3, sag: f32, r: f32, mat: &Mat) {
+        let pts = fx::sag_points(a, c, sag, 8);
+        for w in pts.windows(2) {
+            let d = w[1] - w[0];
+            self.unit_cyl((w[0] + w[1]) * 0.5, Vec3::new(r, d.length() * 1.06, r), Quat::from_rotation_arc(Vec3::Y, d.normalize()), mat);
+        }
+    }
     fn solid(&mut self, c: Vec3, half: Vec3) {
         self.cmd.spawn((Transform::from_translation(c), Solid { half }, LevelEntity));
     }
     /// Glowing text sign (quad facing +z rotated by `rot`) on a dark backing panel.
     fn sign(&mut self, mats: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, text: &str, c: Vec3, height: f32, rot: Quat, glow: LinearRgba, dark: &Mat) {
-        let (w, h, px) = text_pixels(text, 6);
+        let (w, h, mut px) = text_pixels(text, 6);
+        soften_glow(w, h, &mut px);
         let img = images.add(mipped(w, h, px, TextureFormat::Rgba8UnormSrgb, ImageSamplerDescriptor { mipmap_filter: ImageFilterMode::Linear, ..ImageSamplerDescriptor::linear() }));
         let width = height * w as f32 / h as f32;
         let mat = mats.add(StandardMaterial { base_color: Color::BLACK, emissive: glow, emissive_texture: Some(img), perceptual_roughness: 0.6, ..default() });
@@ -616,7 +689,7 @@ fn build_datacenter(
 ) {
     if *level != LevelId::Datacenter { return; }
     let (m, anim) = make_mats(&server, &mut materials, &mut images);
-    let mut b = B { cmd: &mut commands, meshes: &mut meshes, cache: HashMap::new() };
+    let mut b = B { cmd: &mut commands, meshes: &mut meshes, cache: HashMap::new(), ucyl: None, mirror: false };
     let span = HALF * 2.0;
 
     // ---- shell: floor, ceiling, walls
@@ -629,6 +702,7 @@ fn build_datacenter(
     // ---- collision (invisible)
     for (c, h) in colliders() { b.solid(c, h); }
 
+    b.mirror = true;
     // ---- ceiling truss + light panels + coolant pipes
     for z in (-44..=44).step_by(8) {
         b.cube(Vec3::new(0.0, WALL_H - 0.5, z as f32), Vec3::new(span, 0.35, 0.5), &m.truss);
@@ -689,6 +763,7 @@ fn build_datacenter(
         }
     }
 
+    b.mirror = false;
     // ---- CRAH cooling units
     for (c, h) in crah_units() {
         let inward = if c.x < 0.0 { 1.0 } else { -1.0 };
@@ -729,22 +804,25 @@ fn build_datacenter(
         b.cube(Vec3::new(x, 8.7, -35.0), Vec3::new(2.6, 0.08, 0.3), &m.red);
     }
 
+    b.mirror = true;
     // ---- Gouda-Mind core
     build_core(&mut b, &m, &mut materials, &mut images);
 
     // ---- Jesse's cage
     build_cage(&mut b, &m, JESSE);
 
+    b.mirror = false;
     // ---- catwalks
     catwalk(&mut b, &m, Vec3::new(-3.0, 5.0, -44.0), 46.0, 0.0);
     catwalk(&mut b, &m, Vec3::new(0.0, 5.2, 22.0), 14.0, FRAC_PI_2);
 
+    b.mirror = true;
     // ---- coolant leak area
     build_leak(&mut b, &m);
 
     // ---- signs
     let cy = LinearRgba::rgb(1.0, 6.0, 9.0);
-    let am = LinearRgba::rgb(9.0, 5.0, 0.5);
+    let am = LinearRgba::rgb(6.0, 1.7, 0.08);
     let gn = LinearRgba::rgb(1.5, 9.0, 1.5);
     b.sign(&mut materials, &mut images, "MAIN HALL", Vec3::new(0.0, 7.0, 47.2), 1.2, Quat::from_rotation_y(PI), cy, &m.dark);
     b.sign(&mut materials, &mut images, "GOUDA-MIND", Vec3::new(0.0, 7.7, -18.0), 1.3, Quat::IDENTITY, am, &m.dark);
@@ -760,6 +838,7 @@ fn build_datacenter(
     b.sign(&mut materials, &mut images, "COOLANT LEAK", Vec3::new(34.0, 7.0, -47.3), 1.4, Quat::IDENTITY, gn, &m.dark);
     b.sign(&mut materials, &mut images, "RADIATION", Vec3::new(48.0 - 0.6, 5.0, -30.0), 1.0, Quat::from_rotation_y(-FRAC_PI_2), gn, &m.dark);
 
+    b.mirror = false;
     // ---- practical lights (no shadows except a few)
     let cold = Color::srgb(0.45, 0.65, 1.0);
     let mag = Color::srgb(0.85, 0.4, 1.0);
@@ -782,6 +861,7 @@ fn build_datacenter(
         LevelEntity,
     ));
 
+    dress_dc(&mut b, &m, &mut materials, &mut images);
     b.cmd.insert_resource(anim);
 
     // ---- LevelSpec
@@ -796,6 +876,105 @@ fn build_datacenter(
         (vats()[0] + Vec3::Y * 0.5, 4.5),
         (vats()[1] + Vec3::Y * 0.5, 4.5),
     ];
+}
+
+
+/// Photoreal dressing: floor grime + coolant sheen decals, cable swags on rack fronts, cold mist, light shafts.
+fn dress_dc(b: &mut B, m: &M, mats: &mut Assets<StandardMaterial>, images: &mut Assets<Image>) {
+    let mut mk = |kind: fx::Decal, seeds: &[u32], rough: f32, refl: f32, mats: &mut Assets<StandardMaterial>| -> Vec<Mat> {
+        seeds.iter().map(|s| { let img = images.add(fx::decal_image(kind, *s)); fx::decal_material(mats, img, rough, refl) }).collect()
+    };
+    let dirt = mk(fx::Decal::Dirt, &[101, 102, 103], 0.8, 0.2, mats);
+    let puddle = mk(fx::Decal::Puddle, &[111, 112, 113], 0.04, 0.6, mats);
+    let steam_img = images.add(fx::decal_image(fx::Decal::Steam, 121));
+    let pool: Vec<Mat> = (0..48).map(|_| mats.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 1.0, 1.0, 0.0), base_color_texture: Some(steam_img.clone()), alpha_mode: AlphaMode::Blend,
+        perceptual_roughness: 1.0, reflectance: 0.0, double_sided: true, cull_mode: None, ..default() })).collect();
+    let quad = b.meshes.add(Rectangle::new(1.0, 1.0));
+    let flat = Quat::from_rotation_x(-FRAC_PI_2);
+    let cols = colliders();
+    let pick = |v: &Vec<Mat>, r: f32| v[((r * v.len() as f32) as usize).min(v.len() - 1)].clone();
+
+    // floor decals on a jittered 6 m grid, skipped under racks
+    let mut n = 0u32;
+    for gz in -7..=7 {
+        for gx in -7..=7 {
+            n += 1;
+            let r = |k: u32| hash(n.wrapping_mul(131).wrapping_add(k * 977));
+            let p = Vec3::new(gx as f32 * 6.0 + (r(1) - 0.5) * 4.0, 0.004, gz as f32 * 6.0 + (r(2) - 0.5) * 4.0);
+            if p.x.abs() > HALF - 1.0 || p.z.abs() > HALF - 1.0 { continue; }
+            if cols.iter().any(|(c, h)| (p.x - c.x).abs() < h.x && (p.z - c.z).abs() < h.z) { continue; }
+            let yaw = Quat::from_rotation_y(r(3) * 6.28) * flat;
+            if r(4) < 0.6 {
+                let s = 3.0 + r(5) * 4.0;
+                b.cmd.spawn((Mesh3d(quad.clone()), MeshMaterial3d(pick(&dirt, r(6))), Transform::from_translation(p).with_rotation(yaw).with_scale(Vec3::new(s, s, 1.0)), bevy::light::NotShadowCaster, LevelEntity));
+            }
+            if r(7) < 0.22 {
+                let s = 1.5 + r(8) * 2.5;
+                b.cmd.spawn((Mesh3d(quad.clone()), MeshMaterial3d(pick(&puddle, r(9))), Transform::from_translation(p + Vec3::Y * 0.006).with_rotation(yaw).with_scale(Vec3::new(s, s * (0.6 + 0.4 * r(10)), 1.0)), bevy::light::NotShadowCaster, LevelEntity));
+            }
+        }
+    }
+
+    // coloured patch-cable swags draped on rack fronts
+    let cable_cols: Vec<Mat> = [[0.05, 0.2, 0.9], [0.9, 0.7, 0.05], [0.02, 0.02, 0.025], [0.1, 0.6, 0.15], [0.7, 0.1, 0.1]]
+        .iter().map(|c| mats.add(StandardMaterial { base_color: Color::srgb(c[0], c[1], c[2]), perceptual_roughness: 0.45, ..default() })).collect();
+    for (ri, r) in rack_runs().iter().enumerate() {
+        for sgn in [1.0f32, -1.0] {
+            let nsw = (r.len() / 6.0) as i32;
+            for k in 0..nsw {
+                let rr = hash((ri as u32) * 977 + (k as u32) * 31 + if sgn > 0.0 { 7 } else { 1 });
+                let x0 = r.x0 + 1.0 + k as f32 * 6.0 + rr * 2.0;
+                let z = r.z + sgn * (RACK_D * 0.5 + 0.07);
+                let y0 = 2.3 - rr * 0.5;
+                let cm = &cable_cols[((rr * 97.0) as usize + ri) % cable_cols.len()];
+                b.cable(Vec3::new(x0, y0, z), Vec3::new(x0 + 0.9 + rr * 0.6, y0 - 0.2, z), 0.55 + rr * 0.4, 0.02, cm);
+                b.cable(Vec3::new(x0 + 0.04, y0, z + sgn * 0.02), Vec3::new(x0 + 1.0 + rr * 0.6, y0 - 0.2, z + sgn * 0.02), 0.5 + rr * 0.4, 0.02, &cable_cols[(((rr * 53.0) as usize) + ri + 2) % cable_cols.len()]);
+            }
+        }
+    }
+    // heavy cable bundles hanging from the truss at the ends of aisles
+    for (i, z) in COLD_AISLES.iter().enumerate() {
+        for sx in [-1.0f32, 1.0] {
+            let x = sx * (7.0 + i as f32 * 0.3);
+            b.cable(Vec3::new(x, WALL_H - 0.6, *z - 2.0), Vec3::new(x + sx * 3.0, WALL_H - 0.6, *z + 2.0), 0.9, 0.06, &m.cable);
+            b.cable(Vec3::new(x, WALL_H - 0.7, *z - 2.0), Vec3::new(x + sx * 3.0, WALL_H - 0.7, *z + 2.0), 0.8, 0.045, &cable_cols[i % 5]);
+        }
+    }
+
+    // cold-aisle mist from CRAH tops + green coolant vapour at the leak
+    let mut jet = 0usize;
+    let mut puffs = |b: &mut B, pos: Vec3, tint: Vec3, peak: f32, seed: f32, size: f32| {
+        for k in 0..4 {
+            let mat = pool[jet % pool.len()].clone();
+            jet += 1;
+            b.cmd.spawn((
+                Mesh3d(quad.clone()), MeshMaterial3d(mat.clone()), Transform::from_translation(pos).with_scale(Vec3::splat(0.3)),
+                fx::Steam { base: pos, drift: Vec3::new(0.0, 0.25, 0.0), phase: k as f32 / 4.0 + seed * 0.13, speed: 0.15, size, mat, tint, peak },
+                bevy::light::NotShadowCaster, LevelEntity,
+            ));
+        }
+    };
+    for (i, z) in [40.0f32, 28.0, 16.0, 4.0].iter().enumerate() {
+        for side in [-1.0f32, 1.0] {
+            puffs(b, Vec3::new(side * 45.0, 3.0, *z), Vec3::new(0.75, 0.85, 1.0), 0.28, i as f32 + side, 2.2);
+        }
+    }
+    for (i, off) in [Vec3::new(2.0, 0.4, 1.0), Vec3::new(-3.0, 0.4, -1.0)].iter().enumerate() {
+        puffs(b, LEAK + *off, Vec3::new(0.5, 1.0, 0.55), 0.3, 9.0 + i as f32, 2.4);
+    }
+
+    // soft additive light shafts under selected aisle panels
+    let cone = b.meshes.add(fx::cone_mesh(1.0, 1.0, 28, 1.0));
+    let cone_mat = fx::cone_material(mats, Color::srgba(0.6, 0.78, 1.0, 0.0075));
+    let mag_mat = fx::cone_material(mats, Color::srgba(0.85, 0.5, 1.0, 0.0075));
+    for (i, z) in COLD_AISLES.iter().enumerate() {
+        for xi in [-4i32, -2, 2, 4] {
+            let x = xi as f32 * 8.0;
+            if x.abs() < 7.0 && *z < 10.0 { continue; }
+            fx::spawn_cone(b.cmd, &cone, if i == 2 { &mag_mat } else { &cone_mat }, Vec3::new(x, WALL_H - 0.05, *z), WALL_H - 0.1, 3.2, 6, || LevelEntity);
+        }
+    }
 }
 
 fn build_core(b: &mut B, m: &M, mats: &mut Assets<StandardMaterial>, images: &mut Assets<Image>) {
@@ -917,7 +1096,7 @@ fn build_leak(b: &mut B, m: &M) {
     for p in vats() {
         b.cyl(p + Vec3::Y * 0.15, 1.15, 0.3, Quat::IDENTITY, &m.plate);
         b.cyl(p + Vec3::Y * 1.5, 1.05, 2.4, Quat::IDENTITY, &m.glass);
-        b.cyl(p + Vec3::Y * 1.2, 0.92, 1.7, Quat::IDENTITY, &m.green);
+        b.cyl(p + Vec3::Y * 1.2, 0.92, 1.7, Quat::IDENTITY, &m.plasma);
         b.cyl(p + Vec3::Y * 2.85, 1.15, 0.3, Quat::IDENTITY, &m.plate);
         b.point(p + Vec3::Y * 1.5, Color::srgb(0.3, 1.0, 0.3), 220_000.0, 11.0, false, None);
     }

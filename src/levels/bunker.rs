@@ -14,15 +14,19 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::core::*;
 
+#[path = "fx.rs"]
+pub mod fx;
+
 pub struct BunkerPlugin;
 
 impl Plugin for BunkerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LevelSpec>()
             .add_systems(OnEnter(AppState::Playing), build_bunker.in_set(SpawnSet::Level))
+            .add_systems(OnExit(AppState::Playing), reset_ambient)
             .add_systems(
                 Update,
-                (flicker_lights, animate_doors, spin_fans).run_if(in_state(AppState::Playing)),
+                (flicker_lights, animate_doors, spin_fans, fx::animate_steam).run_if(in_state(AppState::Playing)),
             );
     }
 }
@@ -189,7 +193,6 @@ fn pbr(server: &AssetServer, mats: &mut Assets<StandardMaterial>, name: &str, fa
         ..default()
     };
     if tex_exists(name, "color") {
-        m.base_color = Color::WHITE;
         m.base_color_texture = Some(server.load_builder().with_settings(repeat_settings).load(format!("textures/bunker/{name}_color.jpg")));
         if tex_exists(name, "normal") {
             m.normal_map_texture = Some(server.load_builder().with_settings(|s: &mut ImageLoaderSettings| {
@@ -197,9 +200,12 @@ fn pbr(server: &AssetServer, mats: &mut Assets<StandardMaterial>, name: &str, fa
                 repeat_settings(s);
             }).load(format!("textures/bunker/{name}_normal.jpg")));
         }
-        if tex_exists(name, "rough") {
-            m.metallic_roughness_texture = None;
-            m.perceptual_roughness = 1.0;
+        // Grayscale rough map: green channel = roughness, but blue = metallic, so only use it for dielectrics.
+        if tex_exists(name, "rough") && metallic < 0.05 {
+            m.metallic_roughness_texture = Some(server.load_builder().with_settings(|s: &mut ImageLoaderSettings| {
+                s.is_srgb = false;
+                repeat_settings(s);
+            }).load(format!("textures/bunker/{name}_rough.jpg")));
         }
     }
     mats.add(m)
@@ -234,9 +240,9 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
     let hz = images.add(hazard_image());
     let solid = |c: Color, r: f32, me: f32| StandardMaterial { base_color: c, perceptual_roughness: r, metallic: me, ..default() };
     Mats {
-        concrete: pbr(server, m, "concrete_wall", Color::srgb(0.75, 0.78, 0.76), 1.0, 0.0),
-        floor: pbr(server, m, "concrete_floor", Color::srgb(0.7, 0.72, 0.7), 1.0, 0.0),
-        metal: pbr(server, m, "metal_plate_riveted", Color::srgb(0.7, 0.75, 0.78), 0.45, 0.85),
+        concrete: pbr(server, m, "concrete_wall", Color::srgb(0.62, 0.63, 0.62), 1.0, 0.0),
+        floor: pbr(server, m, "concrete_floor", Color::srgb(0.5, 0.5, 0.52), 0.62, 0.0),
+        metal: pbr(server, m, "metal_plate_riveted", Color::srgb(0.7, 0.75, 0.78), 0.4, 0.75),
         dark_metal: m.add(solid(Color::srgb(0.10, 0.11, 0.12), 0.5, 0.9)),
         hazard: m.add(StandardMaterial {
             base_color_texture: Some(hz),
@@ -276,7 +282,7 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
             emissive: crate::render::mats::glow(0.1, 1.2, 0.3),
             ..default()
         }),
-        pipe: pbr(server, m, "rusty_pipe", Color::srgb(0.9, 0.8, 0.75), 0.5, 0.7),
+        pipe: pbr(server, m, "rusty_pipe", Color::srgb(0.95, 0.85, 0.8), 0.9, 0.0),
         bars: m.add(solid(Color::srgb(0.2, 0.2, 0.22), 0.5, 0.9)),
         strip: m.add(StandardMaterial { base_color: Color::srgb(0.85, 0.95, 1.0), emissive: crate::render::mats::glow(2.2, 2.5, 2.6), ..default() }),
         amber: m.add(StandardMaterial {
@@ -321,6 +327,7 @@ struct B<'a, 'w, 's> {
     cmd: &'a mut Commands<'w, 's>,
     meshes: &'a mut Assets<Mesh>,
     m: Mats,
+    ucyl: Option<Handle<Mesh>>,
 }
 
 impl B<'_, '_, '_> {
@@ -356,6 +363,20 @@ impl B<'_, '_, '_> {
             e.insert(Solid { half: Vec3::new(radius, height * 0.5, radius) });
         }
         e.id()
+    }
+    /// Cylinder of radius scale.x, height scale.y from a shared unit mesh.
+    fn unit_cyl(&mut self, c: Vec3, scale: Vec3, rot: Quat, mat: &Handle<StandardMaterial>) -> Entity {
+        let mesh = self.ucyl.get_or_insert_with(|| self.meshes.add(Cylinder::new(1.0, 1.0))).clone();
+        self.cmd.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::from_translation(c).with_rotation(rot).with_scale(scale), LevelEntity)).id()
+    }
+    /// Thin cable segment chain sagging between two points.
+    fn cable(&mut self, a: Vec3, c: Vec3, sag: f32, r: f32, mat: &Handle<StandardMaterial>) {
+        let pts = fx::sag_points(a, c, sag, 10);
+        for w in pts.windows(2) {
+            let d = w[1] - w[0];
+            let rot = Quat::from_rotation_arc(Vec3::Y, d.normalize());
+            self.unit_cyl((w[0] + w[1]) * 0.5, Vec3::new(r, d.length() * 1.05, r), rot, mat);
+        }
     }
     fn point(&mut self, pos: Vec3, color: Color, intensity: f32, range: f32, shadows: bool, flicker: Option<Flicker>) {
         let mut e = self.cmd.spawn((
@@ -394,13 +415,12 @@ fn build_bunker(
         return;
     }
     let m = make_mats(&server, &mut materials, &mut images);
-    let mut b = B { cmd: &mut commands, meshes: &mut meshes, m };
+    let mut b = B { cmd: &mut commands, meshes: &mut meshes, m, ucyl: None };
     let grid = build_grid();
     let span = GRID as f32 * CELL;
 
-    // Dark ambient.
-    ambient.color = Color::srgb(0.35, 0.42, 0.5);
-    ambient.brightness = 3.0;
+    // Ambient comes from LookPreset::bunker (applied by render::apply_look); `reset_ambient` restores defaults on exit.
+    let _ = &mut ambient;
 
     // Floor (not solid) and ceiling slab.
     let (floor_m, conc_m) = (b.m.floor.clone(), b.m.concrete.clone());
@@ -425,20 +445,22 @@ fn build_bunker(
         }
     }
 
+    let mut fxh = FxHandles::new(&mut b, &server, &mut materials, &mut images);
+
     // Per-room decor.
     let mut decor_n = 0u32;
     let mut vats: Vec<Vec3> = Vec::new();
     for (room, r) in ROOMS {
         let c = rect_center(r);
         let sz = rect_size(r);
-        decor_room(&mut b, room, c, sz, &mut vats, &mut decor_n);
+        decor_room(&mut b, &mut fxh, room, c, sz, &mut vats, &mut decor_n);
         // Hazard-stripe floor border markings.
         let hz = b.m.hazard.clone();
         b.cube(Vec3::new(c.x, 0.012, c.z - sz.y * 0.5 + 0.35), Vec3::new(sz.x - 0.8, 0.02, 0.3), &hz, false);
         b.cube(Vec3::new(c.x, 0.012, c.z + sz.y * 0.5 - 0.35), Vec3::new(sz.x - 0.8, 0.02, 0.3), &hz, false);
     }
 
-    // Corridors: pipes along the ceiling, hazard line, emergency lights.
+    // Corridors: pipe runs with flanges/brackets, hazard line, fluorescent fixtures with light cones, emergency lights.
     for (i, r) in CORRIDORS.iter().enumerate() {
         let c = rect_center(*r);
         let sz = rect_size(*r);
@@ -448,8 +470,30 @@ fn build_bunker(
         let rot = if horiz { Quat::from_rotation_z(std::f32::consts::FRAC_PI_2) } else { Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) };
         let len = if horiz { sz.x } else { sz.y };
         let off = if horiz { Vec3::new(0.0, 0.0, 1.3) } else { Vec3::new(1.3, 0.0, 0.0) };
+        let axis = if horiz { Vec3::X } else { Vec3::Z };
         b.cyl(c + off + Vec3::Y * 3.5, 0.14, len, rot, &pipe, false);
         b.cyl(c - off + Vec3::Y * 3.2, 0.09, len, rot, &pipe, false);
+        // flanges + hanger brackets every 1.6 m
+        let nfl = (len / 1.6) as i32;
+        for k in 0..=nfl {
+            let a = axis * (-len * 0.5 + 0.2 + k as f32 * (len - 0.4) / nfl.max(1) as f32);
+            let flange = fxh.flange.clone();
+            b.unit_cyl(c + off + a + Vec3::Y * 3.5, Vec3::new(0.2, 0.09, 0.2), rot, &flange);
+            b.unit_cyl(c - off + a + Vec3::Y * 3.2, Vec3::new(0.135, 0.07, 0.135), rot, &flange);
+            if k % 2 == 0 {
+                let dm = b.m.dark_metal.clone();
+                b.cube_rot(c + off + a + Vec3::Y * 3.75, Vec3::new(0.05, 0.5, 0.05) + if horiz { Vec3::new(0.0, 0.0, 0.0) } else { Vec3::ZERO }, Quat::IDENTITY, &dm);
+            }
+        }
+        // painted gas line + cable tray on the opposite side
+        let gas = fxh.gas.clone();
+        b.cyl(c - off * 0.55 + Vec3::Y * 3.62, 0.05, len, rot, &gas, false);
+        let cab = fxh.cable.clone();
+        for (k, dy) in [0.0f32, 0.06, 0.12].iter().enumerate() {
+            b.cyl(c + off * 0.45 + Vec3::Y * (3.7 + dy) + (if horiz { Vec3::new(0.0, 0.0, 0.05 * k as f32) } else { Vec3::new(0.05 * k as f32, 0.0, 0.0) }), 0.03, len, rot, &cab, false);
+        }
+        // steam leak on some pipe runs
+        if i % 3 == 1 { fxh.steam_jet(&mut b, c + off + axis * (len * 0.2) + Vec3::Y * 3.4, i as f32); }
         let line = if horiz { Vec3::new(len, 0.02, 0.25) } else { Vec3::new(0.25, 0.02, len) };
         b.cube(c + Vec3::Y * 0.012, line, &hz, false);
         // fluorescent strips along the corridor (cool white, some dead/flickering)
@@ -459,24 +503,32 @@ fn build_bunker(
             let f = (k as f32 + 0.5) / nstrip as f32 - 0.5;
             let along = if horiz { Vec3::new(f * len, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, f * len) };
             let sz = if horiz { Vec3::new(1.6, 0.06, 0.3) } else { Vec3::new(0.3, 0.06, 1.6) };
+            let hs = if horiz { Vec3::new(1.75, 0.1, 0.42) } else { Vec3::new(0.42, 0.1, 1.75) };
+            let dm = b.m.dark_metal.clone();
+            b.cube(c + along + Vec3::Y * 3.96, hs, &dm, false);
             b.cube(c + along + Vec3::Y * 3.9, sz, &strip_m, false);
             let seed = i as f32 * 5.1 + k as f32 * 2.3;
+            let flick = (i + k as usize) % 3 == 1;
             b.point(c + along + Vec3::Y * 3.5, Color::srgb(0.75, 0.9, 1.0), 70_000.0, 13.0, false,
-                if (i + k as usize) % 3 == 1 { Some(Flicker { base: 70_000.0, seed, speed: 11.0, dead_chance: 0.35 }) } else { None });
+                if flick { Some(Flicker { base: 70_000.0, seed, speed: 11.0, dead_chance: 0.35 }) } else { None });
+            if !flick { fxh.cone(&mut b, c + along + Vec3::Y * 3.9, 0, 1.0); }
         }
         // emergency light in the corridor
         let amber = b.m.amber.clone();
-        b.cube(c + Vec3::Y * 3.85, Vec3::new(0.3, 0.12, 0.3), &amber, false);
+        let dm = b.m.dark_metal.clone();
+        b.cube(c + Vec3::Y * 3.9, Vec3::new(0.36, 0.1, 0.36), &dm, false);
+        b.cube(c + Vec3::Y * 3.82, Vec3::new(0.26, 0.1, 0.26), &amber, false);
         let shadows = i % 3 == 0;
         b.point(
             c + Vec3::Y * 3.5,
-            Color::srgb(1.0, 0.55, 0.2),
-            90_000.0,
+            Color::srgb(1.0, 0.6, 0.25),
+            80_000.0,
             12.0,
             shadows,
-            Some(Flicker { base: 90_000.0, seed: i as f32 * 3.7, speed: 9.0, dead_chance: 0.15 }),
+            Some(Flicker { base: 80_000.0, seed: i as f32 * 3.7, speed: 9.0, dead_chance: 0.15 }),
         );
     }
+    dress(&mut b, &grid, &mut fxh);
 
     // Doors.
     let metal = b.m.dark_metal.clone();
@@ -512,7 +564,7 @@ fn build_bunker(
         b.cmd.spawn((
             SpotLight {
                 color: Color::srgb(0.75, 0.9, 1.0),
-                intensity: 400_000.0,
+                intensity: 150_000.0,
                 range: 14.0,
                 shadow_maps_enabled: true,
                 outer_angle: 0.55,
@@ -521,7 +573,7 @@ fn build_bunker(
             },
             Transform::from_translation(*p + Vec3::new(1.0, WALL_H - 0.2, 1.0)).looking_at(*p + Vec3::new(-1.0, 0.0, -1.5), Vec3::Y),
             VolumetricLight,
-            Flicker { base: 400_000.0, seed: 40.0 + i as f32 * 5.1, speed: 6.0, dead_chance: 0.08 },
+            Flicker { base: 150_000.0, seed: 40.0 + i as f32 * 5.1, speed: 6.0, dead_chance: 0.08 },
             LevelEntity,
         ));
     }
@@ -599,7 +651,7 @@ fn build_cage(b: &mut B, jesse: Vec3) {
     b.point(jesse + Vec3::new(0.0, 2.2, 0.0), Color::srgb(1.0, 0.85, 0.5), 120_000.0, 9.0, false, None);
 }
 
-fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n: &mut u32) {
+fn decor_room(b: &mut B, fxh: &mut FxHandles, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n: &mut u32) {
     let metal = b.m.metal.clone();
     let dmetal = b.m.dark_metal.clone();
     let crate_m = b.m.crate_m.clone();
@@ -609,13 +661,27 @@ fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n:
     *n += 1;
     let seed = *n as f32;
     // main light for every room (flickering emergency light).
-    let (col, inten) = match room {
-        Room::Lab => (Color::srgb(0.3, 1.0, 0.3), 80_000.0),
-        Room::Reactor => (Color::srgb(0.4, 1.0, 0.5), 140_000.0),
-        Room::Control => (Color::srgb(0.5, 0.8, 1.0), 90_000.0),
-        _ => (Color::srgb(1.0, 0.35, 0.2), 110_000.0),
+    let (col, inten, cone_kind) = match room {
+        Room::Lab => (Color::srgb(0.3, 1.0, 0.35), 80_000.0, 2),
+        Room::Reactor => (Color::srgb(0.4, 1.0, 0.5), 140_000.0, 2),
+        Room::Control => (Color::srgb(0.5, 0.8, 1.0), 90_000.0, 0),
+        Room::Server => (Color::srgb(0.55, 0.75, 1.0), 100_000.0, 0),
+        Room::Generator => (Color::srgb(1.0, 0.55, 0.2), 110_000.0, 1),
+        _ => (Color::srgb(1.0, 0.68, 0.42), 95_000.0, 1),
     };
     b.point(c + Vec3::Y * 3.4, col, inten, 18.0, true, Some(Flicker { base: inten, seed, speed: 8.0, dead_chance: 0.2 }));
+    // caged industrial lamp fixture + light shaft
+    {
+        let dmx = b.m.dark_metal.clone();
+        let bulb = match room { Room::Lab | Room::Reactor => b.m.cheese_green.clone(), Room::Control | Room::Server => b.m.strip.clone(), _ => b.m.amber.clone() };
+        b.unit_cyl(c + Vec3::Y * 3.92, Vec3::new(0.32, 0.16, 0.32), Quat::IDENTITY, &dmx);
+        b.cmd.spawn((Mesh3d(b.meshes.add(Sphere::new(0.17))), MeshMaterial3d(bulb), Transform::from_translation(c + Vec3::Y * 3.72), LevelEntity));
+        for k in 0..6 {
+            let a = k as f32 / 6.0 * std::f32::consts::TAU;
+            b.unit_cyl(c + Vec3::new(a.cos() * 0.22, 3.72, a.sin() * 0.22), Vec3::new(0.012, 0.36, 0.012), Quat::IDENTITY, &dmx);
+        }
+        fxh.cone(b, c + Vec3::Y * 3.72, cone_kind, 1.8);
+    }
     // ceiling pipes across each room
     b.cyl(c + Vec3::new(0.0, 3.6, hz * 0.6), 0.16, sz.x - 0.4, Quat::from_rotation_z(std::f32::consts::FRAC_PI_2), &pipe, false);
     b.cyl(c + Vec3::new(-hx * 0.6, 3.3, 0.0), 0.11, sz.y - 0.4, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), &pipe, false);
@@ -675,7 +741,7 @@ fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n:
         Room::Lab => {
             for (i, (dx, dz)) in [(-2.5f32, -2.5f32), (2.5, 2.5)].iter().enumerate() {
                 let p = c + Vec3::new(*dx, 0.0, *dz);
-                spawn_vat(b, p);
+                spawn_vat(b, fxh, p);
                 vats.push(p);
                 let _ = i;
             }
@@ -684,7 +750,7 @@ fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n:
             }
         }
         Room::Storage => {
-            spawn_vat(b, c + Vec3::new(0.0, 0.0, -hz + 2.0));
+            spawn_vat(b, fxh, c + Vec3::new(0.0, 0.0, -hz + 2.0));
             vats.push(c + Vec3::new(0.0, 0.0, -hz + 2.0));
             for i in 0..4 {
                 let p = c + Vec3::new(-hx + 1.0, 0.6 + (i % 2) as f32 * 1.0, -1.0 + i as f32 * 1.3);
@@ -701,11 +767,25 @@ fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n:
             b.cube(c + Vec3::new(0.0, 0.5, hz - 1.0), Vec3::new(1.0, 1.0, 1.0), &crate_m, true);
         }
         Room::Reactor => {
-            // Reactor core (cheese cave): central glowing column, pillars, catwalk.
+            // Reactor core: glass containment tube around a roiling emissive plasma column, struts, rings, caps.
             let col = c + Vec3::new(-2.0, 0.0, 0.0);
-            let green = b.m.cheese_green.clone();
-            b.cyl(col + Vec3::Y * 2.0, 1.5, 4.0, Quat::IDENTITY, &metal, true);
-            b.cyl(col + Vec3::Y * 2.0, 1.2, 4.05, Quat::IDENTITY, &green, false);
+            let glass = b.m.vat_glass.clone();
+            let core = fxh.core.clone();
+            b.cmd.spawn((Transform::from_translation(col + Vec3::Y * 2.0), Solid { half: Vec3::new(1.75, 2.0, 1.75) }, LevelEntity));
+            b.unit_cyl(col + Vec3::Y * 0.25, Vec3::new(1.85, 0.5, 1.85), Quat::IDENTITY, &metal);
+            b.unit_cyl(col + Vec3::Y * 0.55, Vec3::new(1.6, 0.12, 1.6), Quat::IDENTITY, &dmetal);
+            b.unit_cyl(col + Vec3::Y * 3.8, Vec3::new(1.85, 0.4, 1.85), Quat::IDENTITY, &metal);
+            b.unit_cyl(col + Vec3::Y * 4.4, Vec3::new(0.6, 0.8, 0.6), Quat::IDENTITY, &pipe);
+            b.unit_cyl(col + Vec3::Y * 2.2, Vec3::new(1.5, 3.25, 1.5), Quat::IDENTITY, &glass);
+            b.unit_cyl(col + Vec3::Y * 2.2, Vec3::new(1.2, 3.2, 1.2), Quat::IDENTITY, &core);
+            for k in 0..6 {
+                let a = k as f32 / 6.0 * std::f32::consts::TAU + 0.3;
+                b.unit_cyl(col + Vec3::new(a.cos() * 1.62, 2.2, a.sin() * 1.62), Vec3::new(0.07, 3.3, 0.07), Quat::IDENTITY, &dmetal);
+            }
+            let ring = b.meshes.add(Torus::new(1.55, 1.7));
+            for ry in [1.0f32, 2.2, 3.4] {
+                b.cmd.spawn((Mesh3d(ring.clone()), MeshMaterial3d(metal.clone()), Transform::from_translation(col + Vec3::Y * ry), LevelEntity));
+            }
             b.point(col + Vec3::Y * 2.0, Color::srgb(0.3, 1.0, 0.4), 250_000.0, 20.0, true, Some(Flicker { base: 250_000.0, seed: 77.0, speed: 5.0, dead_chance: 0.05 }));
             vats.push(col);
             for (px, pz) in [(-hx + 1.5, -hz + 1.0), (-hx + 1.5, hz - 1.0), (hx - 4.5, -hz + 1.0), (hx - 4.5, hz - 1.0)] {
@@ -728,18 +808,270 @@ fn decor_room(b: &mut B, room: Room, c: Vec3, sz: Vec2, vats: &mut Vec<Vec3>, n:
     }
 }
 
-fn spawn_vat(b: &mut B, p: Vec3) {
+fn spawn_vat(b: &mut B, fxh: &FxHandles, p: Vec3) {
     let metal = b.m.metal.clone();
     let glass = b.m.vat_glass.clone();
     let green = b.m.cheese_green.clone();
     b.cyl(p + Vec3::Y * 0.15, 1.1, 0.3, Quat::IDENTITY, &metal, true);
     b.cyl(p + Vec3::Y * 1.5, 1.0, 2.4, Quat::IDENTITY, &glass, true);
-    b.cyl(p + Vec3::Y * 1.2, 0.9, 1.7, Quat::IDENTITY, &green, false);
+    let core = fxh.core.clone();
+    b.cyl(p + Vec3::Y * 1.2, 0.9, 1.7, Quat::IDENTITY, &core, false);
     b.cyl(p + Vec3::Y * 2.85, 1.1, 0.3, Quat::IDENTITY, &metal, false);
     // leak puddle
     let mesh = b.meshes.add(Cylinder::new(1.8, 0.02));
     b.cmd.spawn((Mesh3d(mesh), MeshMaterial3d(green), Transform::from_translation(p + Vec3::Y * 0.015), LevelEntity));
     b.point(p + Vec3::Y * 1.5, Color::srgb(0.2, 1.0, 0.25), 100_000.0, 10.0, false, Some(Flicker { base: 100_000.0, seed: p.x + p.z, speed: 4.0, dead_chance: 0.0 }));
+}
+
+// ---------------------------------------------------------------- photoreal dressing
+
+/// Shared handles for decals, props, light cones and steam.
+struct FxHandles {
+    flange: Handle<StandardMaterial>,
+    gas: Handle<StandardMaterial>,
+    cable: Handle<StandardMaterial>,
+    ext: Handle<StandardMaterial>,
+    conduit: Handle<StandardMaterial>,
+    drums: Vec<Handle<StandardMaterial>>,
+    drip: Vec<Handle<StandardMaterial>>,
+    rust: Vec<Handle<StandardMaterial>>,
+    damp: Vec<Handle<StandardMaterial>>,
+    base: Vec<Handle<StandardMaterial>>,
+    dado: Vec<Handle<StandardMaterial>>,
+    puddle: Vec<Handle<StandardMaterial>>,
+    dirt: Vec<Handle<StandardMaterial>>,
+    steam_pool: Vec<Handle<StandardMaterial>>,
+    steam_next: usize,
+    core: Handle<StandardMaterial>,
+    cone: Handle<Mesh>,
+    cones: Vec<Handle<StandardMaterial>>,
+    quad: Handle<Mesh>,
+}
+
+impl FxHandles {
+    fn new(b: &mut B, server: &AssetServer, mats: &mut Assets<StandardMaterial>, images: &mut Assets<Image>) -> Self {
+        let solid = |c: Color, r: f32, me: f32| StandardMaterial { base_color: c, perceptual_roughness: r, metallic: me, ..default() };
+        let mut mk = |kind: fx::Decal, seeds: &[u32], rough: f32, refl: f32, mats: &mut Assets<StandardMaterial>| -> Vec<Handle<StandardMaterial>> {
+            seeds.iter().map(|s| { let img = images.add(fx::decal_image(kind, *s)); fx::decal_material(mats, img, rough, refl) }).collect()
+        };
+        let drip = mk(fx::Decal::Drip, &[1, 2, 3, 4], 0.85, 0.2, mats);
+        let rust = mk(fx::Decal::Rust, &[11, 12, 13], 0.8, 0.2, mats);
+        let damp = mk(fx::Decal::Damp, &[21, 22, 23], 0.35, 0.5, mats);
+        let base = mk(fx::Decal::Base, &[31, 32], 0.9, 0.2, mats);
+        let dado = mk(fx::Decal::Dado, &[71, 72, 73], 0.55, 0.35, mats);
+        let puddle = mk(fx::Decal::Puddle, &[41, 42, 43, 44], 0.03, 0.55, mats);
+        let dirt = mk(fx::Decal::Dirt, &[51, 52, 53], 0.85, 0.2, mats);
+        let steam_img = images.add(fx::decal_image(fx::Decal::Steam, 61));
+        let steam_pool = (0..40)
+            .map(|_| mats.add(StandardMaterial {
+                base_color: Color::srgba(1.0, 1.0, 1.0, 0.0),
+                base_color_texture: Some(steam_img.clone()),
+                alpha_mode: AlphaMode::Blend,
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            }))
+            .collect();
+        let cones = vec![
+            fx::cone_material(mats, Color::srgba(0.7, 0.85, 1.0, 0.009)),
+            fx::cone_material(mats, Color::srgba(1.0, 0.62, 0.3, 0.011)),
+            fx::cone_material(mats, Color::srgba(0.3, 1.0, 0.4, 0.011)),
+        ];
+        let drums = vec![
+            pbr(server, mats, "rusty_pipe", Color::srgb(0.3, 0.42, 0.62), 0.8, 0.0),
+            pbr(server, mats, "rusty_pipe", Color::srgb(0.35, 0.45, 0.25), 0.8, 0.0),
+            pbr(server, mats, "rusty_pipe", Color::srgb(0.75, 0.55, 0.45), 0.8, 0.0),
+        ];
+        let core_img = images.add(fx::emissive_noise_image(7));
+        let core = mats.add(StandardMaterial {
+            base_color: Color::BLACK,
+            emissive: LinearRgba::rgb(0.6, 3.4, 0.7),
+            emissive_texture: Some(core_img),
+            perceptual_roughness: 0.2,
+            ..default()
+        });
+        Self {
+            flange: mats.add(solid(Color::srgb(0.16, 0.16, 0.17), 0.5, 0.8)),
+            gas: mats.add(solid(Color::srgb(0.75, 0.58, 0.1), 0.42, 0.25)),
+            cable: mats.add(solid(Color::srgb(0.02, 0.02, 0.022), 0.55, 0.0)),
+            ext: mats.add(solid(Color::srgb(0.65, 0.04, 0.03), 0.3, 0.3)),
+            conduit: mats.add(solid(Color::srgb(0.35, 0.37, 0.38), 0.45, 0.8)),
+            drums, drip, rust, damp, base, dado, puddle, dirt, steam_pool, steam_next: 0,
+            core,
+            cone: b.meshes.add(fx::cone_mesh(1.0, 1.0, 32, 1.0)),
+            cones,
+            quad: b.meshes.add(Rectangle::new(1.0, 1.0)),
+        }
+    }
+
+    /// Additive light shaft from `apex` down to the floor: 5 nested translucent cones give a soft radial falloff
+    /// (no hard silhouette edge). kind: 0 cool white, 1 amber, 2 green.
+    fn cone(&self, b: &mut B, apex: Vec3, kind: usize, k: f32) {
+        let h = apex.y.max(1.0);
+        for f in [0.2f32, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
+            b.cmd.spawn((
+                Mesh3d(self.cone.clone()),
+                MeshMaterial3d(self.cones[kind].clone()),
+                Transform::from_translation(apex).with_scale(Vec3::new(2.3 * k * f, h, 2.3 * k * f)),
+                bevy::light::NotShadowCaster,
+                LevelEntity,
+            ));
+        }
+    }
+
+    /// Billboarded steam plume (4 staggered puffs) from `pos`.
+    fn steam_jet(&mut self, b: &mut B, pos: Vec3, seed: f32) {
+        let dir = Vec3::new(rng_hash((seed * 7.0) as u32) - 0.5, 0.0, rng_hash((seed * 13.0) as u32 + 3) - 0.5).normalize_or_zero() * 0.5;
+        for k in 0..4 {
+            let mat = self.steam_pool[self.steam_next % self.steam_pool.len()].clone();
+            self.steam_next += 1;
+            b.cmd.spawn((
+                Mesh3d(self.quad.clone()),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_translation(pos).with_scale(Vec3::splat(0.3)),
+                fx::Steam { base: pos, drift: dir + Vec3::Y * 0.2, phase: k as f32 / 4.0, speed: 0.22, size: 1.3, mat, tint: Vec3::ONE, peak: 0.5 },
+                bevy::light::NotShadowCaster,
+                LevelEntity,
+            ));
+        }
+    }
+}
+
+fn reset_ambient(level: Option<Res<LevelId>>, mut ambient: ResMut<GlobalAmbientLight>) {
+    if level.is_some_and(|l| *l == LevelId::Bunker) {
+        *ambient = GlobalAmbientLight::default();
+    }
+}
+
+/// Wall/floor grime decals, wall-mounted props, ceiling beams and clutter.
+fn dress(b: &mut B, grid: &[[bool; GRID]; GRID], fxh: &mut FxHandles) {
+    let dirs: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    let dm = b.m.dark_metal.clone();
+    let metal = b.m.metal.clone();
+    let hazard = b.m.hazard.clone();
+    let crate_m = b.m.crate_m.clone();
+    let red = b.m.red.clone();
+    let green = b.m.cheese_green.clone();
+    let conc = b.m.concrete.clone();
+    let pick = |v: &Vec<Handle<StandardMaterial>>, r: f32| v[((r * v.len() as f32) as usize).min(v.len() - 1)].clone();
+    let tors = b.meshes.add(Torus::new(0.27, 0.3));
+    let wheel_m = b.meshes.add(Torus::new(0.17, 0.2));
+    let quad = fxh.quad.clone();
+    let spawn_quad = |b: &mut B, mat: Handle<StandardMaterial>, pos: Vec3, rot: Quat, sx: f32, sy: f32| {
+        b.cmd.spawn((Mesh3d(quad.clone()), MeshMaterial3d(mat), Transform::from_translation(pos).with_rotation(rot).with_scale(Vec3::new(sx, sy, 1.0)), bevy::light::NotShadowCaster, LevelEntity));
+    };
+    for y in 0..GRID {
+        for x in 0..GRID {
+            if !grid[y][x] { continue; }
+            let cc = cell_center(x, y);
+            let in_room = ROOMS.iter().any(|(_, r)| x >= r.0 && x <= r.2 && y >= r.1 && y <= r.3);
+            // ceiling beams every other column
+            if x % 2 == 0 {
+                b.cube(cc + Vec3::Y * (WALL_H - 0.22), Vec3::new(0.5, 0.45, CELL), &conc, false);
+            }
+            for (di, (dx, dz)) in dirs.iter().enumerate() {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dz);
+                if nx < 0 || ny < 0 || nx >= GRID as i32 || ny >= GRID as i32 || grid[ny as usize][nx as usize] { continue; }
+                let id = ((y * GRID + x) * 4 + di) as u32;
+                let r = |k: u32| rng_hash(id.wrapping_mul(31).wrapping_add(k * 977));
+                let toward = Vec3::new(-*dx as f32, 0.0, -*dz as f32);
+                let wall = cc + Vec3::new(*dx as f32, 0.0, *dz as f32) * (CELL * 0.5);
+                let rot = Quat::from_rotation_y(toward.x.atan2(toward.z));
+                let tan = rot * Vec3::X;
+                let flip = if r(1) > 0.5 { -1.0 } else { 1.0 };
+                // --- grime decals
+                let sc = 0.85 + r(2) * 0.3;
+                spawn_quad(b, pick(&fxh.base, r(3)), wall + toward * 0.006 + Vec3::Y * (2.2 * sc * 0.5), rot, 4.4 * flip, 2.2 * sc);
+                if r(30) < if in_room { 0.45 } else { 0.8 } {
+                    spawn_quad(b, pick(&fxh.dado, r(31)), wall + toward * 0.003 + Vec3::Y * 0.75, rot, 4.02 * flip, 1.5);
+                }
+                if r(4) < 0.65 {
+                    spawn_quad(b, pick(&fxh.drip, r(5)), wall + toward * 0.010 + tan * ((r(6) - 0.5) * 1.2) + Vec3::Y * (WALL_H - 2.0), rot, 3.2 * flip, 4.0);
+                }
+                if r(7) < 0.22 {
+                    spawn_quad(b, pick(&fxh.rust, r(8)), wall + toward * 0.014 + tan * ((r(9) - 0.5) * 1.0) + Vec3::Y * (WALL_H - 2.0), rot, 2.6 * flip, 4.0);
+                }
+                if r(10) < 0.28 {
+                    let s = 2.0 + r(11) * 2.4;
+                    spawn_quad(b, pick(&fxh.damp, r(12)), wall + toward * 0.018 + tan * ((r(13) - 0.5) * 1.5) + Vec3::Y * (0.8 + r(14) * 2.0), rot, s * flip, s);
+                }
+                // --- wall props
+                let u = r(20);
+                let along = tan * ((r(21) - 0.5) * 2.4);
+                if u < 0.13 {
+                    // electrical panel + conduit + status LED
+                    let p = wall + toward * 0.1 + along + Vec3::Y * 1.5;
+                    b.cube_rot(p, Vec3::new(0.7, 0.9, 0.2), rot, &dm);
+                    b.cube_rot(p + toward * 0.11 + tan * 0.22 + Vec3::Y * 0.3, Vec3::new(0.06, 0.06, 0.03), rot, if r(22) > 0.5 { &red } else { &green });
+                    b.cube_rot(p + toward * 0.11 - Vec3::Y * 0.1, Vec3::new(0.5, 0.45, 0.02), rot, &metal);
+                    b.unit_cyl(wall + toward * 0.06 + along + Vec3::Y * (1.95 + (WALL_H - 1.95) * 0.5), Vec3::new(0.04, WALL_H - 1.95, 0.04), Quat::IDENTITY, &fxh.conduit);
+                } else if u < 0.21 {
+                    // wall vent
+                    let p = wall + toward * 0.06 + along + Vec3::Y * 2.5;
+                    b.cube_rot(p, Vec3::new(1.0, 0.6, 0.1), rot, &dm);
+                    for k in 0..5 {
+                        b.cube_rot(p + toward * 0.045 + Vec3::Y * (-0.22 + k as f32 * 0.11), Vec3::new(0.94, 0.03, 0.06), rot * Quat::from_rotation_x(0.5), &metal);
+                    }
+                } else if u < 0.29 {
+                    // fire extinguisher
+                    let p = wall + toward * 0.13 + along + Vec3::Y * 1.15;
+                    b.unit_cyl(p, Vec3::new(0.085, 0.45, 0.085), Quat::IDENTITY, &fxh.ext);
+                    b.unit_cyl(p + Vec3::Y * 0.25, Vec3::new(0.035, 0.1, 0.035), Quat::IDENTITY, &dm);
+                    b.cube_rot(p - toward * 0.07 + Vec3::Y * 0.1, Vec3::new(0.12, 0.06, 0.04), rot, &dm);
+                } else if u < 0.42 {
+                    // horizontal conduit + cable bundle with clamps
+                    let axis = Quat::from_rotation_arc(Vec3::Y, tan);
+                    let yy = 2.5 + r(23) * 0.5;
+                    b.unit_cyl(wall + toward * 0.08 + Vec3::Y * yy, Vec3::new(0.04, CELL * 0.98, 0.04), axis, &fxh.conduit);
+                    for (k, dy) in [0.0f32, 0.07, 0.13].iter().enumerate() {
+                        b.unit_cyl(wall + toward * (0.07 + 0.05 * k as f32) + Vec3::Y * (yy + 0.1 + dy), Vec3::new(0.028, CELL * 0.98, 0.028), axis, &fxh.cable);
+                    }
+                    for k in 0..4 {
+                        b.cube_rot(wall + toward * 0.06 + tan * (-1.5 + k as f32 * 1.0) + Vec3::Y * (yy + 0.06), Vec3::new(0.06, 0.34, 0.07), rot, &dm);
+                    }
+                } else if u < 0.48 {
+                    // vertical painted pipe with valve wheel
+                    let p = wall + toward * 0.22 + along;
+                    b.unit_cyl(p + Vec3::Y * (WALL_H * 0.5), Vec3::new(0.07, WALL_H, 0.07), Quat::IDENTITY, &fxh.gas);
+                    b.unit_cyl(p + Vec3::Y * 1.3, Vec3::new(0.13, 0.28, 0.13), Quat::IDENTITY, &dm);
+                    b.cmd.spawn((Mesh3d(wheel_m.clone()), MeshMaterial3d(red.clone()), Transform::from_translation(p + Vec3::Y * 1.5), LevelEntity));
+                } else if in_room && u < 0.58 {
+                    // oil-drum cluster (solid)
+                    for k in 0..(1 + (r(24) * 3.0) as i32) {
+                        let p = wall + toward * 0.5 + tan * ((r(21) - 0.5) * 1.6 + k as f32 * 0.62) + Vec3::Y * 0.44;
+                        let dmat = pick(&fxh.drums, r(25 + k as u32));
+                        b.unit_cyl(p, Vec3::new(0.29, 0.88, 0.29), Quat::IDENTITY, &dmat);
+                        for ry in [-0.3f32, 0.0, 0.3] {
+                            b.cmd.spawn((Mesh3d(tors.clone()), MeshMaterial3d(dmat.clone()), Transform::from_translation(p + Vec3::Y * ry), LevelEntity));
+                        }
+                        b.cmd.spawn((Transform::from_translation(p), Solid { half: Vec3::new(0.3, 0.44, 0.3) }, LevelEntity));
+                    }
+                } else if in_room && u < 0.66 {
+                    // stacked crates
+                    let p = wall + toward * 0.6 + tan * ((r(21) - 0.5) * 1.2);
+                    let yaw = Quat::from_rotation_y((r(26) - 0.5) * 0.4) * rot;
+                    b.cube_rot(p + Vec3::Y * 0.4, Vec3::new(1.0, 0.8, 1.0), yaw, &crate_m);
+                    b.cmd.spawn((Transform::from_translation(p + Vec3::Y * 0.4), Solid { half: Vec3::new(0.55, 0.4, 0.55) }, LevelEntity));
+                    b.cube_rot(p + Vec3::new(0.0, 1.05, 0.0), Vec3::new(0.8, 0.5, 0.8), Quat::from_rotation_y((r(27) - 0.5) * 0.8) * rot, &crate_m);
+                    b.cube_rot(p + Vec3::Y * 0.4 + toward * 0.51, Vec3::new(0.7, 0.1, 0.01), rot, &hazard);
+                }
+            }
+            // --- floor: puddles and dirt
+            let c0 = Vec3::new(cc.x, 0.0, cc.z);
+            let rr = |k: u32| rng_hash(((y * GRID + x) as u32).wrapping_mul(53).wrapping_add(k * 331));
+            let flat = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+            if rr(1) < 0.55 {
+                let s = 2.2 + rr(2) * 2.6;
+                spawn_quad(b, pick(&fxh.dirt, rr(3)), c0 + Vec3::new((rr(4) - 0.5) * 2.0, 0.003, (rr(5) - 0.5) * 2.0), Quat::from_rotation_y(rr(6) * 6.28) * flat, s, s);
+            }
+            if rr(7) < 0.4 {
+                let s = 1.3 + rr(8) * 2.4;
+                spawn_quad(b, pick(&fxh.puddle, rr(9)), c0 + Vec3::new((rr(10) - 0.5) * 2.2, 0.008, (rr(11) - 0.5) * 2.2), Quat::from_rotation_y(rr(12) * 6.28) * flat, s, s * (0.6 + rr(13) * 0.4));
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- systems

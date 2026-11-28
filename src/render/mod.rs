@@ -157,10 +157,16 @@ impl LookPreset {
             sun_dir: Vec3::new(0.0, -1.0, 0.1).normalize(),
             sun_color: Color::srgb(0.6, 0.75, 1.0),
             illuminance: 0.0,
-            ambient: Color::srgb(0.25, 0.3, 0.45),
-            fog_color: Color::srgb(0.05, 0.08, 0.14),
-            fog_density: 0.01,
+            ambient: Color::srgb(0.3, 0.36, 0.5),
+            fog_color: Color::srgb(0.045, 0.07, 0.12),
+            fog_density: 0.008,
             exposure: 9.0,
+            sky_hdr: Some("textures/sky/dim_indoor.hdr"),
+            sky_brightness: 0.0,
+            env_intensity: 140.0,
+            ambient_brightness: 3.0,
+            saturation: 1.05,
+            contrast: 1.0,
             ..Self::neutral()
         }
     }
