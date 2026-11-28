@@ -1,0 +1,481 @@
+{
+  "license": "CC0",
+  "generated_by": "tools/fetch_textures.mjs",
+  "entries": [
+    {
+      "name": "sand_dune",
+      "biome": "desert",
+      "slug": "aerial_sand",
+      "source": "https://polyhaven.com/a/aerial_sand",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/sand_dune_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_sand/aerial_sand_diff_1k.jpg",
+          "size": 490916
+        },
+        {
+          "file": "assets/textures/desert/sand_dune_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_sand/aerial_sand_nor_gl_1k.jpg",
+          "size": 665488
+        },
+        {
+          "file": "assets/textures/desert/sand_dune_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_sand/aerial_sand_rough_1k.jpg",
+          "size": 205159
+        }
+      ]
+    },
+    {
+      "name": "cracked_dry_earth",
+      "biome": "desert",
+      "slug": "brown_mud_dry",
+      "source": "https://polyhaven.com/a/brown_mud_dry",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/cracked_dry_earth_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_dry/brown_mud_dry_diff_1k.jpg",
+          "size": 920456
+        },
+        {
+          "file": "assets/textures/desert/cracked_dry_earth_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_dry/brown_mud_dry_nor_gl_1k.jpg",
+          "size": 1539092
+        },
+        {
+          "file": "assets/textures/desert/cracked_dry_earth_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_dry/brown_mud_dry_rough_1k.jpg",
+          "size": 390385
+        }
+      ]
+    },
+    {
+      "name": "rusted_corrugated_metal",
+      "biome": "desert",
+      "slug": "corrugated_iron",
+      "source": "https://polyhaven.com/a/corrugated_iron",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/rusted_corrugated_metal_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_diff_1k.jpg",
+          "size": 719557
+        },
+        {
+          "file": "assets/textures/desert/rusted_corrugated_metal_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_nor_gl_1k.jpg",
+          "size": 755185
+        },
+        {
+          "file": "assets/textures/desert/rusted_corrugated_metal_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_rough_1k.jpg",
+          "size": 455677
+        }
+      ]
+    },
+    {
+      "name": "rock_cliff",
+      "biome": "desert",
+      "slug": "cliff_side",
+      "source": "https://polyhaven.com/a/cliff_side",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/rock_cliff_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+          "size": 859756
+        },
+        {
+          "file": "assets/textures/desert/rock_cliff_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+          "size": 1007837
+        },
+        {
+          "file": "assets/textures/desert/rock_cliff_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_rough_1k.jpg",
+          "size": 422579
+        }
+      ]
+    },
+    {
+      "name": "asphalt_cracked",
+      "biome": "desert",
+      "slug": "asphalt_04",
+      "source": "https://polyhaven.com/a/asphalt_04",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/asphalt_cracked_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg",
+          "size": 880083
+        },
+        {
+          "file": "assets/textures/desert/asphalt_cracked_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg",
+          "size": 986045
+        },
+        {
+          "file": "assets/textures/desert/asphalt_cracked_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg",
+          "size": 483458
+        }
+      ]
+    },
+    {
+      "name": "rusty_car_body_metal",
+      "biome": "desert",
+      "slug": "rusty_metal",
+      "source": "https://polyhaven.com/a/rusty_metal",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/desert/rusty_car_body_metal_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_diff_1k.jpg",
+          "size": 577389
+        },
+        {
+          "file": "assets/textures/desert/rusty_car_body_metal_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_nor_gl_1k.jpg",
+          "size": 420984
+        },
+        {
+          "file": "assets/textures/desert/rusty_car_body_metal_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_rough_1k.jpg",
+          "size": 214991
+        }
+      ]
+    },
+    {
+      "name": "concrete_wall",
+      "biome": "bunker",
+      "slug": "concrete_wall_001",
+      "source": "https://polyhaven.com/a/concrete_wall_001",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/concrete_wall_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_diff_1k.jpg",
+          "size": 79320
+        },
+        {
+          "file": "assets/textures/bunker/concrete_wall_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_nor_gl_1k.jpg",
+          "size": 179270
+        },
+        {
+          "file": "assets/textures/bunker/concrete_wall_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_rough_1k.jpg",
+          "size": 156479
+        }
+      ]
+    },
+    {
+      "name": "concrete_floor",
+      "biome": "bunker",
+      "slug": "concrete_floor_02",
+      "source": "https://polyhaven.com/a/concrete_floor_02",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/concrete_floor_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_diff_1k.jpg",
+          "size": 776097
+        },
+        {
+          "file": "assets/textures/bunker/concrete_floor_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_nor_gl_1k.jpg",
+          "size": 192757
+        },
+        {
+          "file": "assets/textures/bunker/concrete_floor_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_rough_1k.jpg",
+          "size": 318550
+        }
+      ]
+    },
+    {
+      "name": "metal_plate_riveted",
+      "biome": "bunker",
+      "slug": "metal_plate",
+      "source": "https://polyhaven.com/a/metal_plate",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/metal_plate_riveted_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg",
+          "size": 692234
+        },
+        {
+          "file": "assets/textures/bunker/metal_plate_riveted_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_nor_gl_1k.jpg",
+          "size": 770307
+        },
+        {
+          "file": "assets/textures/bunker/metal_plate_riveted_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_rough_1k.jpg",
+          "size": 775206
+        }
+      ]
+    },
+    {
+      "name": "rusty_pipe",
+      "biome": "bunker",
+      "slug": "rusty_metal_02",
+      "source": "https://polyhaven.com/a/rusty_metal_02",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/rusty_pipe_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+          "size": 564932
+        },
+        {
+          "file": "assets/textures/bunker/rusty_pipe_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+          "size": 403156
+        },
+        {
+          "file": "assets/textures/bunker/rusty_pipe_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_rough_1k.jpg",
+          "size": 135023
+        }
+      ]
+    },
+    {
+      "name": "tile_floor_dirty",
+      "biome": "bunker",
+      "slug": "brown_floor_tiles",
+      "source": "https://polyhaven.com/a/brown_floor_tiles",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/tile_floor_dirty_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_diff_1k.jpg",
+          "size": 842317
+        },
+        {
+          "file": "assets/textures/bunker/tile_floor_dirty_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_nor_gl_1k.jpg",
+          "size": 410710
+        },
+        {
+          "file": "assets/textures/bunker/tile_floor_dirty_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_floor_tiles/brown_floor_tiles_rough_1k.jpg",
+          "size": 658053
+        }
+      ]
+    },
+    {
+      "name": "grated_metal",
+      "biome": "bunker",
+      "slug": "metal_grate_rusty",
+      "source": "https://polyhaven.com/a/metal_grate_rusty",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/bunker/grated_metal_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_grate_rusty/metal_grate_rusty_diff_1k.jpg",
+          "size": 929481
+        },
+        {
+          "file": "assets/textures/bunker/grated_metal_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_grate_rusty/metal_grate_rusty_nor_gl_1k.jpg",
+          "size": 878053
+        },
+        {
+          "file": "assets/textures/bunker/grated_metal_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_grate_rusty/metal_grate_rusty_rough_1k.jpg",
+          "size": 847824
+        }
+      ]
+    },
+    {
+      "name": "concrete_facade",
+      "biome": "city",
+      "slug": "concrete_tile_facade",
+      "source": "https://polyhaven.com/a/concrete_tile_facade",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/concrete_facade_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_tile_facade/concrete_tile_facade_diff_1k.jpg",
+          "size": 625160
+        },
+        {
+          "file": "assets/textures/city/concrete_facade_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_tile_facade/concrete_tile_facade_nor_gl_1k.jpg",
+          "size": 936569
+        },
+        {
+          "file": "assets/textures/city/concrete_facade_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_tile_facade/concrete_tile_facade_rough_1k.jpg",
+          "size": 336419
+        }
+      ]
+    },
+    {
+      "name": "brick_wall",
+      "biome": "city",
+      "slug": "brick_wall_10",
+      "source": "https://polyhaven.com/a/brick_wall_10",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/brick_wall_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_10/brick_wall_10_diff_1k.jpg",
+          "size": 772402
+        },
+        {
+          "file": "assets/textures/city/brick_wall_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_10/brick_wall_10_nor_gl_1k.jpg",
+          "size": 910631
+        },
+        {
+          "file": "assets/textures/city/brick_wall_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_10/brick_wall_10_rough_1k.jpg",
+          "size": 362343
+        }
+      ]
+    },
+    {
+      "name": "metal_panel_facade",
+      "biome": "city",
+      "slug": "corrugated_iron",
+      "source": "https://polyhaven.com/a/corrugated_iron",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/metal_panel_facade_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_diff_1k.jpg",
+          "size": 719557
+        },
+        {
+          "file": "assets/textures/city/metal_panel_facade_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_nor_gl_1k.jpg",
+          "size": 755185
+        },
+        {
+          "file": "assets/textures/city/metal_panel_facade_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_rough_1k.jpg",
+          "size": 455677
+        }
+      ]
+    },
+    {
+      "name": "asphalt_road",
+      "biome": "city",
+      "slug": "asphalt_01",
+      "source": "https://polyhaven.com/a/asphalt_01",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/asphalt_road_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_diff_1k.jpg",
+          "size": 739513
+        },
+        {
+          "file": "assets/textures/city/asphalt_road_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_nor_gl_1k.jpg",
+          "size": 1237059
+        },
+        {
+          "file": "assets/textures/city/asphalt_road_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_rough_1k.jpg",
+          "size": 344964
+        }
+      ]
+    },
+    {
+      "name": "sidewalk_paving",
+      "biome": "city",
+      "slug": "concrete_pavers",
+      "source": "https://polyhaven.com/a/concrete_pavers",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/sidewalk_paving_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers/concrete_pavers_diff_1k.jpg",
+          "size": 757968
+        },
+        {
+          "file": "assets/textures/city/sidewalk_paving_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers/concrete_pavers_nor_gl_1k.jpg",
+          "size": 918300
+        },
+        {
+          "file": "assets/textures/city/sidewalk_paving_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavers/concrete_pavers_rough_1k.jpg",
+          "size": 324326
+        }
+      ]
+    },
+    {
+      "name": "rusty_steel_beam",
+      "biome": "city",
+      "slug": "rusty_metal",
+      "source": "https://polyhaven.com/a/rusty_metal",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/city/rusty_steel_beam_color.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_diff_1k.jpg",
+          "size": 577389
+        },
+        {
+          "file": "assets/textures/city/rusty_steel_beam_normal.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_nor_gl_1k.jpg",
+          "size": 420984
+        },
+        {
+          "file": "assets/textures/city/rusty_steel_beam_rough.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal/rusty_metal_rough_1k.jpg",
+          "size": 214991
+        }
+      ]
+    },
+    {
+      "name": "wasteland_sunset",
+      "biome": "sky",
+      "slug": "aarfontein_dusk",
+      "source": "https://polyhaven.com/a/aarfontein_dusk",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/sky/wasteland_sunset.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/aarfontein_dusk_1k.hdr",
+          "size": 1597055
+        }
+      ]
+    },
+    {
+      "name": "overcast_city",
+      "biome": "sky",
+      "slug": "abandoned_slipway",
+      "source": "https://polyhaven.com/a/abandoned_slipway",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/sky/overcast_city.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/abandoned_slipway_1k.hdr",
+          "size": 1662646
+        }
+      ]
+    },
+    {
+      "name": "dim_indoor",
+      "biome": "sky",
+      "slug": "abandoned_garage",
+      "source": "https://polyhaven.com/a/abandoned_garage",
+      "license": "CC0",
+      "files": [
+        {
+          "file": "assets/textures/sky/dim_indoor.hdr",
+          "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/abandoned_garage_1k.hdr",
+          "size": 1718216
+        }
+      ]
+    }
+  ],
+  "failed": []
+}

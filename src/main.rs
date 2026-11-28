@@ -1,0 +1,21 @@
+mod core; mod render; mod entities; mod levels; mod ui; mod audio; mod flow;
+use bevy::prelude::*;
+use bevy::render::{settings::{RenderCreation, WgpuSettings}, RenderPlugin as BevyRenderPlugin};
+use bevy::solari::SolariPlugins;
+fn main() {
+    let mut app = App::new();
+    let rt = std::env::args().any(|a| a == "--rt") && !std::env::args().any(|a| a == "--no-rt");
+    let mut wgpu = WgpuSettings::default();
+    if rt { wgpu.features |= SolariPlugins::required_wgpu_features(); }
+    app.add_plugins(DefaultPlugins.set(BevyRenderPlugin { render_creation: RenderCreation::Automatic(Box::new(wgpu)), ..default() }).set(AssetPlugin { file_path: asset_root(), ..default() }).set(WindowPlugin { primary_window: Some(Window { title: "Cheesemageddon".into(), ..default() }), ..default() }));
+    app.add_plugins((flow::FlowPlugin, render::RenderPlugin, audio::AudioPlugin, ui::UiPlugin,
+        levels::desert::DesertPlugin, levels::bunker::BunkerPlugin, levels::city::CityPlugin,
+        entities::player::PlayerPlugin, entities::enemies::EnemiesPlugin, entities::boss::BossPlugin,
+        entities::jesse::JessePlugin, entities::cheese::CheesePlugin, entities::fatniss::FatnissPlugin));
+    app.run();
+}
+
+/// Assets live next to Cargo.toml; the binary may be run from anywhere (cargo target dir is elsewhere).
+fn asset_root() -> String {
+    if std::path::Path::new("assets").is_dir() { "assets".into() } else { concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into() }
+}

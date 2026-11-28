@@ -1,0 +1,180 @@
+{
+ "project": "Cheesemageddon",
+ "tagline": "Save Jesse the Grey from the radioactive cheese - photorealistic post-apocalyptic FPS (Rust + Bevy 0.20 + Solari RT)",
+ "startedAt": "2026-11-28T04:12:38.440Z",
+ "phases": [
+  {
+   "id": "p1",
+   "name": "p1",
+   "status": "active"
+  },
+  {
+   "id": "p2",
+   "name": "p2",
+   "status": "active"
+  }
+ ],
+ "agents": [
+  {
+   "id": "render",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "engine",
+   "name": "Render & photoreal pipeline",
+   "owns": [
+    "src/render/"
+   ],
+   "desc": "Implement `RenderPlugin` (src/render/mod.rs; split files in src/render/ freely). Goal: best photoreal look. Cameras are spawned by player module with marker `Camera3d`; you attach render components via an observer/system"
+  },
+  {
+   "id": "player",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "gameplay",
+   "name": "Player controller & weapon",
+   "owns": [
+    "src/entities/player.rs"
+   ],
+   "desc": "Implement `PlayerPlugin`: on OnEnter(Playing) in SpawnSet::Entities spawn Player (capsule logic, Health, Transform at LevelSpec.player_spawn, LevelEntity) with child Camera3d (FOV ~80 degrees, Mesh-free); mouse look with"
+  },
+  {
+   "id": "enemies",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "gameplay",
+   "name": "Rats & mice enemies",
+   "owns": [
+    "src/entities/enemies.rs"
+   ],
+   "desc": "Implement `EnemiesPlugin`: spawn enemies from LevelSpec.enemy_spawns at OnEnter(Playing)/SpawnSet::Entities. Models: build detailed procedural low-poly-but-PBR rats, mice and big RatBrute from Bevy primitives/meshes (bod"
+  },
+  {
+   "id": "boss",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "gameplay",
+   "name": "Perring Parkway Pete boss",
+   "owns": [
+    "src/entities/boss.rs"
+   ],
+   "desc": "Implement `BossPlugin`: when LevelSpec.boss_pos is Some, spawn Pete using assets/models/perring_parkway_pete.glb via SceneRoot(asset_server.load(\"models/perring_parkway_pete.glb#Scene0\")) and play its animations (Running"
+  },
+  {
+   "id": "jesse-cheese",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "gameplay",
+   "name": "Jesse & cheese & radiation",
+   "owns": [
+    "src/entities/jesse.rs",
+    "src/entities/cheese.rs"
+   ],
+   "desc": "Implement `JessePlugin` (jesse.rs) and `CheesePlugin` (cheese.rs). Jesse: spawn from LevelSpec.jesse_pos using assets/models/jesse.glb (SceneRoot `models/jesse.glb#Scene0`; animations: idle, outro, special, summon_intro "
+  },
+  {
+   "id": "tex",
+   "model": "haiku",
+   "phase": "p1",
+   "role": "assets",
+   "name": "CC0 PBR texture fetch",
+   "owns": [
+    "tools/fetch_textures.mjs",
+    "assets/textures/"
+   ],
+   "desc": "Write tools/fetch_textures.mjs (node, zero deps; model on ../game-factory/tools/fetch_assets.mjs - read it first) that downloads 1k CC0 PBR sets from Poly Haven (api.polyhaven.com) into assets/textures/<biome>/<name>_{co"
+  },
+  {
+   "id": "audio",
+   "model": "haiku",
+   "phase": "p1",
+   "role": "assets",
+   "name": "Procedural audio",
+   "owns": [
+    "tools/gen_audio.py",
+    "assets/audio/",
+    "src/audio.rs"
+   ],
+   "desc": "Write tools/gen_audio.py (python3 + numpy only, writes 16-bit wav with stdlib `wave`) synthesizing: shot (cheese-blaster zap), hit, rat_squeak, pickup (chime), geiger_tick, hurt, boss_roar, rescue (happy jingle), win jin"
+  },
+  {
+   "id": "ui",
+   "model": "sonnet",
+   "phase": "p1",
+   "role": "ui",
+   "name": "Menus & HUD",
+   "owns": [
+    "src/ui/"
+   ],
+   "desc": "Implement `UiPlugin` in src/ui/ (mod.rs + files): Boot->Menu transition (after 1s set AppState::Menu), main menu (title CHEESEMAGEDDON with a tagline 'Save Jesse the Grey', buttons Start / Quit, level select by keys 1/2/"
+  },
+  {
+   "id": "level-desert",
+   "model": "sonnet",
+   "phase": "p2",
+   "role": "levels",
+   "name": "Desert level: The Glowing Wastes",
+   "owns": [
+    "src/levels/desert.rs"
+   ],
+   "desc": "Implement `DesertPlugin`. Fallout-style post-apocalyptic desert, photorealistic PBR: large heightfield terrain mesh (procedural noise dunes + mesas, ~400x400m, generate mesh yourself; ground collision: player module uses"
+  },
+  {
+   "id": "level-bunker",
+   "model": "sonnet",
+   "phase": "p2",
+   "role": "levels",
+   "name": "Bunker level: Vault 11-Brie",
+   "owns": [
+    "src/levels/bunker.rs"
+   ],
+   "desc": "Implement `BunkerPlugin`. Underground vault complex, claustrophobic photoreal PBR: modular rooms/corridors from cuboid meshes (concrete walls/floors/ceilings w/ textures from assets/textures/bunker/*, graceful fallback i"
+  },
+  {
+   "id": "level-city",
+   "model": "sonnet",
+   "phase": "p2",
+   "role": "levels",
+   "name": "City level: Downtown Cheddar City",
+   "owns": [
+    "src/levels/city.rs"
+   ],
+   "desc": "Implement `CityPlugin`. Ruined megacity with skyscrapers: grid of avenues (asphalt, cracked, abandoned cars, rubble, barricades) between towering glass/concrete skyscrapers (cuboid towers with window-emissive pattern tex"
+  },
+  {
+   "id": "fatniss-model",
+   "model": "sonnet",
+   "phase": "p3",
+   "role": "assets",
+   "name": "Fatniss Colberdeen 3D model",
+   "owns": [
+    "tools/build_fatniss.py",
+    "assets/models/fatniss_colberdeen.glb",
+    "assets/models/fatniss_preview/"
+   ],
+   "desc": "Character: Fatniss Colberdeen from \"The Hunker Games\" - a chubby ginger-and-white cat (male, \"he\") in an olive/dark-green hooded field jacket, a long fur-coloured braid over the shoulder, a quiver of arrows on his back a"
+  },
+  {
+   "id": "fatniss-ai",
+   "model": "sonnet",
+   "phase": "p3",
+   "role": "gameplay",
+   "name": "Fatniss ally companion",
+   "owns": [
+    "src/entities/fatniss.rs"
+   ],
+   "desc": "Implement `FatnissPlugin` in src/entities/fatniss.rs (a stub plugin is already registered in main.rs; replace the stub file). Fatniss is Super Colby's archer ally: on OnEnter(Playing) in SpawnSet::Entities (skip if one e"
+  },
+  {
+   "id": "gpu-debug",
+   "name": "GPU debug + screenshots",
+   "role": "engine",
+   "model": "sonnet",
+   "phase": "p3",
+   "owns": [
+    "src/render/",
+    "src/main.rs"
+   ],
+   "desc": "Fix DeviceLost, get first real screenshots"
+  }
+ ]
+}

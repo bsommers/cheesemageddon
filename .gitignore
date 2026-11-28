@@ -1,0 +1,5 @@
+target/
+out/
+.tracker/events/
+node_modules/
+*.log
