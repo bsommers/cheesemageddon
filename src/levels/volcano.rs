@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use super::bunker::fx;
+use super::terrain_lava as tl;
 use super::volcano_gfx as gfx;
 use crate::core::*;
 use crate::render::mats::{glow, metric_cuboid, tex_pbr};
@@ -29,7 +30,7 @@ impl Plugin for VolcanoPlugin {
             .add_systems(OnEnter(AppState::Playing), build_volcano.in_set(SpawnSet::Level))
             .add_systems(
                 Update,
-                (animate_lava, flames, pepper_rain, embers, eye_pulse, hazard_damage, fx::animate_steam)
+                (animate_lava, flames, pepper_rain, embers, eye_pulse, hazard_damage, fx::animate_steam, bob_chunks, bubbles, edge_embers)
                     .run_if(in_state(AppState::Playing))
                     .run_if(|l: Res<LevelId>| *l == LevelId::Volcano)
                     .run_if(resource_exists::<Anim>),
@@ -53,7 +54,7 @@ const TOWER_BASE: Vec3 = Vec3::new(0.0, V_H - 3.0, VC.y + V_RIM - 2.0);
 pub const PEPPERS: usize = 280;
 /// Emissive strength (display units) of cheddar / swiss / leicester for rivers, craters and mountain lava-falls.
 const RIVER_E: [f32; 3] = [1.0, 0.62, 1.0];
-const CRATER_E: [f32; 3] = [1.15, 0.72, 1.15];
+const CRATER_E: [f32; 3] = [1.7, 1.05, 1.7];
 const FLOW_E: [f32; 3] = [0.8, 0.5, 0.8];
 const SPLATS_PER_COLOUR: usize = 20;
 const EMBERS: usize = 150;
@@ -178,7 +179,8 @@ fn hash1(n: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-/// Volcano height at radius `r` and azimuth `a` (radians from +z toward +x).
+/// Volcano height at radius `r` and azimuth `a` (radians from +z toward +x): smooth cone + ridges + ridged-noise rock
+/// detail + stepped strata ledges, with a shallow gully carved down each lava-fall.
 fn mount_h(r: f32, a: f32) -> f32 {
     if r >= V_R { return 0.0; }
     if r < V_RIM {
@@ -191,7 +193,21 @@ fn mount_h(r: f32, a: f32) -> f32 {
     let gully = (a * 13.0).sin().abs().powf(5.0);
     let cell = gfx::pfbm((a / std::f32::consts::TAU).rem_euclid(1.0), r / 160.0, 24, 2, 5, 3) - 0.5;
     let amp = 14.0 * (s * (1.0 - s)).sqrt().max(0.0) * 1.4;
-    (base + amp * ridge * 0.6 - 5.0 * gully * s + cell * 30.0 * s * (1.0 - s * 0.6)).max(0.0) * ss(0.0, 0.06, s)
+    let mut h = base + amp * ridge * 0.6 - 5.0 * gully * s + cell * 30.0 * s * (1.0 - s * 0.6);
+    let p = VC + Vec2::new(a.sin(), a.cos()) * r;
+    let env = ss(0.0, 0.1, s) * (1.0 - ss(0.9, 1.0, s));
+    h += tl::rock_detail(p, env);
+    h = tl::strata(h.max(0.0), 9.0, 0.2 * ss(0.1, 0.35, s) * (1.0 - ss(0.9, 1.0, s)));
+    // gullies under the lava-falls
+    for (k, &(az, _)) in FLOWS.iter().enumerate() {
+        let mut da = (a - flow_az(az, k, r)).rem_euclid(std::f32::consts::TAU);
+        if da > std::f32::consts::PI { da -= std::f32::consts::TAU; }
+        let d = da * r;
+        if d.abs() > 14.0 { continue; }
+        let w = flow_hw(k, r) * 1.25 + 0.8;
+        h -= 1.3 * (-(d / w).powi(2)).exp() * ss(0.0, 0.12, s) * (1.0 - ss(0.9, 1.0, s));
+    }
+    h.max(0.0) * ss(0.0, 0.06, s)
 }
 
 fn ss(e0: f32, e1: f32, x: f32) -> f32 { gfx::ss(e0, e1, x) }
@@ -203,12 +219,13 @@ fn surface_y(p: Vec2) -> f32 {
 }
 
 fn mountain_mesh() -> Mesh {
-    const SEG: usize = 160;
+    const SEG: usize = 360;
     // radii from the foot up to the rim, then the crater bowl; denser near the top
-    let mut rings: Vec<f32> = (0..=44).map(|i| { let t = i as f32 / 44.0; V_R - (V_R - V_RIM) * t.powf(0.85) }).collect();
+    let mut rings: Vec<f32> = (0..=110).map(|i| { let t = i as f32 / 110.0; V_R - (V_R - V_RIM) * t.powf(0.85) }).collect();
     rings.extend([18.0, 12.0, 6.0, 0.0]);
     let mut pos = Vec::new();
     let mut uv = Vec::new();
+    let mut col: Vec<[f32; 4]> = Vec::new();
     for &r in &rings {
         for j in 0..=SEG {
             let a = j as f32 / SEG as f32 * std::f32::consts::TAU;
@@ -217,6 +234,13 @@ fn mountain_mesh() -> Mesh {
             pos.push([VC.x + a.sin() * r, y, VC.y + a.cos() * r]);
             let aa = j as f32 / SEG as f32 * std::f32::consts::TAU;
             uv.push([aa * 60.0, (V_R - r) * 1.1]);
+            // strata banding + ash toward the foot + mottling (vertex colour multiplies the rock texture)
+            let sh = ((V_R - r) / (V_R - V_RIM)).clamp(0.0, 1.0);
+            let band = 1.0;
+            let mott = 0.65 + 0.7 * tl::fbm(pos.last().unwrap()[0] * 0.09, pos.last().unwrap()[2] * 0.09, 7, 3);
+            let ash = 1.0 + 0.5 * (1.0 - tl::ss(0.0, 0.2, sh));
+            let k = band * mott * ash;
+            col.push([k, k * 0.95, k * 0.92, 1.0]);
         }
     }
     let w = (SEG + 1) as u32;
@@ -231,6 +255,7 @@ fn mountain_mesh() -> Mesh {
     let mut m = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default());
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     m.insert_indices(bevy::mesh::Indices::U32(idx));
     m.compute_smooth_normals();
     // the winding above may face inward depending on handedness: flip normals/indices if the first normal points toward the centre
@@ -247,17 +272,125 @@ fn mountain_mesh() -> Mesh {
 /// Lava-fall polylines down the volcano's flanks: (azimuth from +z, kind).
 const FLOWS: [(f32, u8); 9] = [(-62.0, gfx::SWISS), (-48.0, gfx::CHEDDAR), (-33.0, gfx::LEICESTER), (-14.0, gfx::CHEDDAR), (4.0, gfx::SWISS), (17.0, gfx::LEICESTER), (31.0, gfx::CHEDDAR), (47.0, gfx::SWISS), (63.0, gfx::LEICESTER)];
 
+/// Azimuth (radians) of lava-fall `k` at radius `r`, including its meander.
+fn flow_az(az_deg: f32, k: usize, r: f32) -> f32 { az_deg.to_radians() + 0.05 * (r * 0.07 + k as f32 * 1.9).sin() + 0.03 * (r * 0.19 + k as f32).sin() }
+/// Half width of lava-fall `k` at radius `r` (widens toward the foot).
+fn flow_hw(k: usize, r: f32) -> f32 {
+    let t = ((r - (V_RIM - 6.0)) / (V_R + 1.0 - (V_RIM - 6.0))).clamp(0.0, 1.0);
+    1.6 + 3.8 * t.powf(0.8) + 0.8 * (r * 0.3 + k as f32).sin()
+}
+
+/// Lava-fall centre line from the crater rim to just past the foot, where it drops into its splash pool.
 fn flow_path(az_deg: f32, k: usize) -> Vec<(Vec2, f32)> {
-    let mut v = Vec::new();
-    let n = 44;
-    for i in 0..=n {
+    let n = 60;
+    (0..=n).map(|i| {
         let t = i as f32 / n as f32;
-        let r = V_RIM - 6.0 + (V_R - 6.0 - (V_RIM - 6.0)) * t;
-        let a = az_deg.to_radians() + 0.05 * (r * 0.07 + k as f32 * 1.9).sin() + 0.03 * (r * 0.19 + k as f32).sin();
-        let hw = 1.6 + 3.8 * t.powf(0.8) + 0.8 * (r * 0.3 + k as f32).sin();
-        v.push((VC + Vec2::new(a.sin(), a.cos()) * r, hw));
+        let r = V_RIM - 6.0 + (V_R + 1.0 - (V_RIM - 6.0)) * t;
+        let a = flow_az(az_deg, k, r);
+        (VC + Vec2::new(a.sin(), a.cos()) * r, flow_hw(k, r))
+    }).collect()
+}
+
+/// Only the flanking lava-falls get a splash pool: the central ones end at the arena's north wall (z = -HALF).
+fn has_pool(az_deg: f32) -> bool { az_deg.abs() >= 28.0 }
+
+/// Splash pools where the lava-falls meet the ground: (centre, radius, kind). Visual only (outside the playfield).
+fn pools() -> &'static Vec<(Vec2, f32, u8)> {
+    static P: OnceLock<Vec<(Vec2, f32, u8)>> = OnceLock::new();
+    P.get_or_init(|| FLOWS.iter().enumerate().filter(|(_, f)| has_pool(f.0)).map(|(i, &(az, kind))| {
+        let a = flow_az(az, i, V_R);
+        (VC + Vec2::new(a.sin(), a.cos()) * (V_R + 7.0), flow_hw(i, V_R) * 1.3 + 1.6, kind)
+    }).collect())
+}
+
+// ---------------------------------------------------------------- terrain (visual heightfield + carved lava banks)
+
+const EXT_MIN: Vec2 = Vec2::new(-175.0, -228.0);
+const EXT_MAX: Vec2 = Vec2::new(175.0, 175.0);
+const T_STEP: f32 = 0.9;
+/// Visual crater radius (matches `in_hazard`'s 1.08 factor so the damage zone equals the visible lava).
+const CRATER_K: f32 = 1.08;
+
+/// Every lava body (rivers incl. the moat, craters, foot pools) as edge-distance sources.
+fn lava_srcs() -> Vec<tl::Src> {
+    let mut v = Vec::new();
+    for q in paths().iter().filter(|q| q.hazard) {
+        for w in q.pts.windows(2) { v.push(tl::Src::Seg { a: w[0].0, b: w[1].0, ra: w[0].1, rb: w[1].1 }); }
     }
+    for &(x, z, r) in CRATERS.iter() { v.push(tl::Src::Disc { c: Vec2::new(x, z), r: r * CRATER_K }); }
+    for &(c, r, _) in pools() { v.push(tl::Src::Disc { c, r }); }
     v
+}
+
+fn edge_field() -> &'static tl::EdgeField {
+    static F: OnceLock<tl::EdgeField> = OnceLock::new();
+    F.get_or_init(|| tl::EdgeField::build(EXT_MIN, EXT_MAX, 0.45, 12.0, &lava_srcs()))
+}
+
+fn relief(p: Vec2) -> f32 { tl::relief(p, HALF, VC, V_R) }
+
+/// Visual ground height (relief + carved lava banks). Colliders stay flat at y=0: relief inside the playfield is <= ~0.1 m.
+fn ground_y(p: Vec2) -> f32 { relief(p) + tl::carve(p, edge_field().at(p)) }
+
+/// A place along a lava edge: surface point = `a + n * ext * f` (f in -1..1 for river banks, 0..1 inside round bodies);
+/// ground just outside the edge = `a + n * (ext + e)`.
+#[derive(Clone, Copy)]
+struct EdgePt { a: Vec2, n: Vec2, ext: f32, kind: u8, river: bool }
+
+fn edge_pts() -> &'static Vec<EdgePt> {
+    static E: OnceLock<Vec<EdgePt>> = OnceLock::new();
+    E.get_or_init(|| {
+        let mut v = Vec::new();
+        for q in paths().iter().filter(|q| q.hazard) {
+            for (i, w) in q.pts.windows(2).enumerate() {
+                if i % 2 != 0 || w[0].0.x.abs() > HALF || w[0].0.y.abs() > HALF { continue; }
+                let d = (w[1].0 - w[0].0).normalize_or_zero();
+                v.push(EdgePt { a: w[0].0, n: Vec2::new(-d.y, d.x), ext: w[0].1, kind: q.kind, river: true });
+            }
+        }
+        for (i, &(x, z, r)) in CRATERS.iter().enumerate() {
+            for j in 0..8 {
+                let a = (j as f32 + hash1(i as u32 * 29 + j)) / 8.0 * std::f32::consts::TAU;
+                v.push(EdgePt { a: Vec2::new(x, z), n: Vec2::new(a.cos(), a.sin()), ext: r * CRATER_K, kind: ((i * 7 + x.abs() as usize) % 3) as u8, river: false });
+            }
+        }
+        v
+    })
+}
+
+impl EdgePt {
+    /// Point on the lava surface (f picks how far toward the edge; `sign` picks the bank for rivers).
+    fn on_lava(&self, f: f32, sign: f32) -> Vec2 { self.a + self.n * (if self.river { sign } else { 1.0 }) * self.ext * f }
+    fn off_lava(&self, e: f32, sign: f32) -> Vec2 { self.a + self.n * (if self.river { sign } else { 1.0 }) * (self.ext + e) }
+}
+
+/// Resample a centre line to ~`step` m spacing (linear), so fine bank noise is not aliased by the 3 m river samples.
+fn densify(pts: &[(Vec2, f32)], step: f32) -> Vec<(Vec2, f32)> {
+    let mut out = Vec::new();
+    for w in pts.windows(2) {
+        let n = ((w[0].0.distance(w[1].0) / step).ceil() as usize).max(1);
+        for k in 0..n { let t = k as f32 / n as f32; out.push((w[0].0.lerp(w[1].0, t), w[0].1 + (w[1].1 - w[0].1) * t)); }
+    }
+    if let Some(l) = pts.last() { out.push(*l); }
+    out
+}
+
+/// Lava-fall surface height along its centre line; plunges into the splash pool past the foot.
+fn flow_y(c: Vec2, pooled: bool) -> f32 {
+    let r = (c - VC).length();
+    let hi = surface_y(c) + 0.7;
+    if !pooled { return hi; }
+    hi + (tl::LAVA_Y + 0.2 - hi) * ss(V_R - 7.0, V_R - 0.5, r)
+}
+
+fn terrain_mesh() -> Mesh {
+    let f = edge_field();
+    let nx = ((EXT_MAX.x - EXT_MIN.x) / T_STEP) as usize + 1;
+    let nz = ((EXT_MAX.y - EXT_MIN.y) / T_STEP) as usize + 1;
+    tl::height_mesh(EXT_MIN, T_STEP, nx, nz, 5.0, &|p| {
+        let e = f.at(p);
+        (relief(p) + tl::carve(p, e) - tl::under_offset(e), tl::ground_colour(p, e))
+    })
 }
 
 // ---------------------------------------------------------------- solid blocks (pure)
@@ -487,6 +620,12 @@ fn brazier_spots() -> Vec<(Vec3, bool)> {
 #[derive(Component)] struct Splat { t: f32, size: f32 }
 #[derive(Component)] struct Ember { vel: Vec3, phase: f32 }
 #[derive(Component)] struct EyeGlow;
+/// Floating crust plate / rock chunk bobbing on a lava surface.
+#[derive(Component)] struct Bob { base: Vec3, rot: Quat, ph: f32 }
+/// Gas bubble swelling and popping on a lava surface.
+#[derive(Component)] struct Bubble { base: Vec3, ph: f32, period: f32, size: f32 }
+/// Ember rising off a lava edge; reseeded at a random edge point near the camera when it dies.
+#[derive(Component)] struct EdgeEmber { age: f32, life: f32, vel: Vec3 }
 
 #[derive(Resource)]
 struct Anim {
@@ -495,6 +634,7 @@ struct Anim {
     crater: [Handle<StandardMaterial>; 3],
     eye: Handle<StandardMaterial>,
     cracks: [Handle<StandardMaterial>; 2],
+    crust: [Handle<StandardMaterial>; 2],
     splats: Vec<Entity>,
 }
 
@@ -571,7 +711,6 @@ fn build_volcano(
     ));
 
     // ---- materials
-    let ground = mats.add(tex_pbr(&server, "desert", "rock_dry", Vec2::splat(1400.0 / 5.0), Color::srgb(0.36, 0.29, 0.26), 0.95, 0.0));
     let basalt = mats.add(tex_pbr(&server, "desert", "rock_cliff", Vec2::splat(1.0 / 9.0), Color::srgb(0.2, 0.17, 0.16), 0.9, 0.0));
     let stone = mats.add(tex_pbr(&server, "city", "brick_worn", Vec2::splat(1.0 / 3.0), Color::srgb(0.36, 0.27, 0.23), 0.9, 0.0));
     let iron = mats.add(StandardMaterial { base_color: Color::srgb(0.07, 0.06, 0.065), metallic: 0.85, perceptual_roughness: 0.5, ..default() });
@@ -589,23 +728,40 @@ fn build_volcano(
     let crack_mat = |mats: &mut Assets<StandardMaterial>, tile: f32, k: f32, rot: f32| {
         mats.add(StandardMaterial {
             base_color: Color::linear_rgb(k, k, k), base_color_texture: Some(crack_img.clone()), unlit: true, alpha_mode: AlphaMode::Add,
-            uv_transform: Affine2::from_scale_angle_translation(Vec2::splat((HALF * 2.0 + 20.0) / tile), rot, Vec2::new(0.3, 0.2)), ..default()
+            uv_transform: Affine2::from_scale_angle_translation(Vec2::splat(1.0 / tile), rot, Vec2::new(0.3, 0.2)), ..default()
         })
     };
     // the overlay quad's uv spans the whole plane once: scale = plane / tile_m
     let cracks = [crack_mat(&mut mats, 36.0, 2.2, 0.0), crack_mat(&mut mats, 58.0, 1.5, 0.6)];
 
-    // ---- ground
-    let gm = b.meshes.add(Cuboid::new(1400.0, 1.0, 1400.0));
-    b.spawn(gm, &ground, Transform::from_xyz(0.0, -0.5, 0.0));
-    let plane = b.meshes.add(Rectangle::new(HALF * 2.0 + 20.0, HALF * 2.0 + 20.0));
-    for (i, c) in cracks.iter().enumerate() {
-        b.cmd.spawn((Mesh3d(plane.clone()), MeshMaterial3d(c.clone()), Transform::from_xyz(0.0, 0.012 + 0.004 * i as f32, 0.0).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)), NotShadowCaster, LevelEntity));
+    // ---- ground: gentle visual heightfield (<= ~0.1 m relief on the plain, mounds outside) with lava banks carved into it.
+    // Colliders and spawns stay on the flat y=0 plane; the lava surface sits LAVA_Y below it.
+    let ground_mat = {
+        let mut g = tex_pbr(&server, "desert", "rock_dry", Vec2::splat(1.0), Color::srgb(0.36, 0.29, 0.26), 0.95, 0.0);
+        g.reflectance = 0.1; // grazing-angle sky reflections on the carved banks washed out to flat yellow otherwise
+        mats.add(g)
+    };
+    let tm = b.meshes.add(terrain_mesh());
+    b.spawn(tm, &ground_mat, Transform::IDENTITY);
+    // flat slabs beyond the heightfield so the horizon has ground
+    for (cx, cz, sx, sz) in [(-437.5f32, 0.0f32, 525.0f32, 1400.0f32), (437.5, 0.0, 525.0, 1400.0), (0.0, -464.0, 350.0, 472.0), (0.0, 437.5, 350.0, 525.0)] {
+        let m = b.meshes.add(metric_cuboid(Vec3::new(sx, 1.0, sz)));
+        b.spawn(m, &ground_mat, Transform::from_xyz(cx, -0.5, cz));
+    }
+    // global glowing-crack overlay follows the heightfield and fades out near lava (the bank strips carry their own cracks)
+    let fld0 = edge_field();
+    let cn = ((HALF * 2.0 + 20.0) / T_STEP) as usize + 1;
+    let overlay = b.meshes.add(tl::height_mesh(Vec2::splat(-HALF - 10.0), T_STEP, cn, cn, 1.0, &|p| {
+        let m = tl::ss(3.0, 5.0, fld0.at(p));
+        (ground_y(p) + 0.05, [m, m, m, 1.0])
+    }));
+    for c in cracks.iter() {
+        b.cmd.spawn((Mesh3d(overlay.clone()), MeshMaterial3d(c.clone()), NotShadowCaster, LevelEntity));
     }
 
     // ---- the volcano
     let mm = b.meshes.add(mountain_mesh());
-    let mut mmat = tex_pbr(&server, "desert", "rock_cliff", Vec2::splat(1.0 / 14.0), Color::srgb(0.13, 0.105, 0.1), 0.92, 0.0);
+    let mut mmat = tex_pbr(&server, "desert", "rock_cliff", Vec2::splat(1.0 / 14.0), Color::srgb(0.2, 0.16, 0.145), 0.92, 0.0);
     mmat.double_sided = true;
     mmat.cull_mode = None;
     let mountain_mat = mats.add(mmat);
@@ -613,45 +769,102 @@ fn build_volcano(
     let spires: Vec<Handle<Mesh>> = (0..4).map(|i| b.meshes.add(gfx::spire_mesh(i * 7 + 3))).collect();
     b.spawn(mm, &mountain_mat, Transform::default());
 
-    // ---- molten cheese: rivers, moat and lava-falls (ribbon + additive halo)
-    let sy_ground = |_: Vec2| 0.045;
-    let sy_slope = |p: Vec2| surface_y(p).max(0.0) + 0.05;
+    // ---- molten cheese: crusted lava surfaces lying in carved channels (banks, crust, glowing cracks, heat halo)
+    let crust_img = images.add(gfx::crust_image(9));
+    let crust_mat = |mats: &mut Assets<StandardMaterial>| mats.add(StandardMaterial {
+        base_color: Color::WHITE, base_color_texture: Some(crust_img.clone()), alpha_mode: AlphaMode::Blend, unlit: true, perceptual_roughness: 0.85, double_sided: true, cull_mode: None,
+        uv_transform: Affine2::from_scale(Vec2::splat(2.0)), depth_bias: 1.0, ..default()
+    });
+    let crust: [Mat; 2] = [crust_mat(&mut mats), crust_mat(&mut mats)];
+    let crack_add = mats.add(StandardMaterial { base_color: Color::WHITE, base_color_texture: Some(crack_img.clone()), unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, depth_bias: 2.0, ..default() });
+    let fld = edge_field();
+    let tint = |k: u8| match k { gfx::SWISS => [1.7f32, 1.1, 0.2], gfx::LEICESTER => [1.7, 0.22, 0.06], _ => [1.7, 0.68, 0.09] };
+    let mut bank = tl::MeshAcc::default();
+    let mut crack_acc = tl::MeshAcc::default();
+    let mut halo_acc: [tl::MeshAcc; 3] = Default::default();
+    const ES_BANK: [f32; 13] = [-0.3, -0.1, 0.1, 0.3, 0.55, 0.8, 1.05, 1.3, 1.6, 1.9, 2.2, 2.6, 3.2];
+    const ES_CRACK: [f32; 10] = [0.0, 0.3, 0.65, 1.0, 1.6, 2.3, 3.2, 4.3, 5.6, 7.0];
+    const ES_HALO: [f32; 6] = [3.4, 2.4, 1.6, 0.9, 0.4, 0.0];
+    let bank_v = |p: Vec2, _e: f32, _s: f32| {
+        let e = fld.at(p);
+        let mut c = tl::ground_colour(p, e);
+        let k = 0.4 + 0.55 * tl::ss(0.0, 2.2, e.max(0.0));
+        for ch in &mut c[..3] { *ch *= k; }
+        tl::V { p: Vec3::new(p.x, ground_y(p) + 0.02, p.y), uv: [p.x / 5.0, p.y / 5.0], c }
+    };
+    let crack_v = move |kind: u8| move |p: Vec2, _e: f32, _s: f32| {
+        let e = fld.at(p).max(0.0);
+        let t = tint(kind);
+        let h = 0.55 * (1.0 - tl::ss(0.0, 5.5, e)).powf(2.2) * (0.45 + 1.1 * tl::fbm(p.x * 0.35, p.y * 0.35, 61, 3));
+        tl::V { p: Vec3::new(p.x, ground_y(p) + 0.035, p.y), uv: [p.x / 14.0, p.y / 14.0], c: [t[0] * h, t[1] * h, t[2] * h, 1.0] }
+    };
+    let halo_v = |p: Vec2, e: f32, _s: f32| {
+        let _ = e;
+        tl::V { p: Vec3::new(p.x, ground_y(p) + 0.06, p.y), uv: [0.0, 0.0], c: [1.0, 1.0, 1.0, 0.07 * (1.0 - tl::ss(0.0, 3.4, fld.at(p).max(0.0))).powf(2.0)] }
+    };
+    let river_y = |c: Vec2| { let sy = surface_y(c); tl::LAVA_Y + 0.04 + (sy + 0.12 - (tl::LAVA_Y + 0.04)) * ss(0.0, 0.4, sy) };
+    let crust_lat: [(f32, f32, f32); 8] = [(-1.0, 0.0, 0.95), (-0.85, 0.0, 0.8), (-0.55, 0.0, 0.32), (-0.25, 0.0, 0.05), (0.25, 0.0, 0.05), (0.55, 0.0, 0.32), (0.85, 0.0, 0.8), (1.0, 0.0, 0.95)];
     for (pi, q) in paths().iter().enumerate() {
         let k = q.kind as usize;
-        let lift = 0.045 + 0.004 * pi as f32;
-        let ym = move |p: Vec2| if surface_y(p) > 0.3 { surface_y(p) + 0.12 } else { lift };
-        let body = b.meshes.add(gfx::ribbon(&q.pts, &[(-1.0, 0.0, 1.0), (-0.5, 0.0, 1.0), (0.5, 0.0, 1.0), (1.0, 0.0, 1.0)], &ym));
+        if !q.hazard { continue; } // the decorative moat under the volcano's foot is gone: the splash pools replace it
+        let dense = densify(&q.pts, 1.0);
+        let body = b.meshes.add(gfx::ribbon(&q.pts, &[(-1.0, 0.0, 1.0), (-0.5, 0.0, 1.0), (0.5, 0.0, 1.0), (1.0, 0.0, 1.0)], &|_, c| river_y(c)));
         b.cmd.spawn((Mesh3d(body), MeshMaterial3d(river[k].clone()), NotShadowCaster, LevelEntity));
-        let halo = b.meshes.add(gfx::ribbon(&q.pts, &[(-1.0, -6.0, 0.0), (-1.0, 0.0, 0.1), (-0.6, 0.0, 0.0), (0.6, 0.0, 0.0), (1.0, 0.0, 0.1), (1.0, 6.0, 0.0)], &|p| ym(p) + 0.05));
-        b.cmd.spawn((Mesh3d(halo), MeshMaterial3d(halo_mat[k].clone()), NotShadowCaster, LevelEntity));
+        let cm = b.meshes.add(gfx::ribbon(&q.pts, &crust_lat, &|_, c| river_y(c) + 0.035));
+        b.cmd.spawn((Mesh3d(cm), MeshMaterial3d(crust[0].clone()), NotShadowCaster, LevelEntity));
+        if !q.hazard { let _ = pi; continue; }
+        for side in [-1.0f32, 1.0] {
+            bank.push_rows(&tl::bank_rows(&dense, side, &ES_BANK, &bank_v));
+            crack_acc.push_rows(&tl::bank_rows(&dense, side, &ES_CRACK, &crack_v(q.kind)));
+            halo_acc[k].push_rows(&tl::bank_rows(&dense, side, &ES_HALO, &halo_v));
+        }
     }
-    let _ = (sy_ground, sy_slope);
     for (i, &(az, kind)) in FLOWS.iter().enumerate() {
-        let pts = flow_path(az, i);
+        let pooled = has_pool(az);
+        let mut pts = flow_path(az, i);
+        pts.retain(|(p, _)| (*p - VC).length() < if pooled { V_R - 0.5 } else { V_R - 5.0 });
         let k = kind as usize;
-        let ym = |p: Vec2| surface_y(p).max(0.0) + 0.9;
-        let body = b.meshes.add(gfx::ribbon(&pts, &[(-1.0, 0.0, 1.0), (-0.5, 0.0, 1.0), (0.5, 0.0, 1.0), (1.0, 0.0, 1.0)], &ym));
+        let body = b.meshes.add(gfx::ribbon(&pts, &[(-1.0, 0.0, 1.0), (-0.5, 0.0, 1.0), (0.5, 0.0, 1.0), (1.0, 0.0, 1.0)], &|_, c| flow_y(c, pooled)));
         b.cmd.spawn((Mesh3d(body), MeshMaterial3d(flow[k].clone()), NotShadowCaster, LevelEntity));
-        let halo = b.meshes.add(gfx::ribbon(&pts, &[(-1.0, -5.0, 0.0), (-1.0, 0.0, 0.04), (-0.6, 0.0, 0.0), (0.6, 0.0, 0.0), (1.0, 0.0, 0.04), (1.0, 5.0, 0.0)], &|p| ym(p) + 0.8));
+        let cm = b.meshes.add(gfx::ribbon(&pts, &crust_lat, &|_, c| flow_y(c, pooled) + 0.03));
+        b.cmd.spawn((Mesh3d(cm), MeshMaterial3d(crust[0].clone()), NotShadowCaster, LevelEntity));
+        let halo = b.meshes.add(gfx::ribbon(&pts, &[(-1.0, -4.0, 0.0), (-1.0, 0.0, 0.05), (-0.6, 0.0, 0.0), (0.6, 0.0, 0.0), (1.0, 0.0, 0.05), (1.0, 4.0, 0.0)], &|_, c| flow_y(c, pooled) + 0.3));
         b.cmd.spawn((Mesh3d(halo), MeshMaterial3d(halo_mat[k].clone()), NotShadowCaster, LevelEntity));
     }
     // crater lake inside the summit
     let lake = b.meshes.add(gfx::disc(VC, V_RIM - 5.0, V_H - 11.0, 1.0, 1.0));
     b.cmd.spawn((Mesh3d(lake), MeshMaterial3d(crater[0].clone()), NotShadowCaster, LevelEntity));
-    // craters on the plain
-    for (i, &(x, z, r)) in CRATERS.iter().enumerate() {
-        let k = (i * 7 + (x as i32).unsigned_abs() as usize) % 3;
-        let d = b.meshes.add(gfx::disc(Vec2::new(x, z), r, 0.05, 1.0, 1.0));
-        b.cmd.spawn((Mesh3d(d), MeshMaterial3d(crater[k].clone()), NotShadowCaster, LevelEntity));
-        let h = b.meshes.add(gfx::disc(Vec2::new(x, z), r * 1.05, 0.1, 1.7, 0.13));
-        b.cmd.spawn((Mesh3d(h), MeshMaterial3d(halo_mat[k].clone()), NotShadowCaster, LevelEntity));
-        // broken basalt lip
-        for j in 0..6 {
+    // round lava bodies: craters on the plain and splash pools at the foot of each lava-fall (bowl + lava + crust + cracks + halo)
+    let mut bowls: Vec<(Vec2, f32, u8, bool)> = CRATERS.iter().enumerate().map(|(i, &(x, z, r))| (Vec2::new(x, z), r * CRATER_K, ((i * 7 + (x as i32).unsigned_abs() as usize) % 3) as u8, false)).collect();
+    bowls.extend(pools().iter().map(|&(c, r, k)| (c, r, k, true)));
+    for (i, &(c, r, kind, pool)) in bowls.iter().enumerate() {
+        let k = kind as usize;
+        let d = b.meshes.add(tl::disc_mesh(c, r, tl::LAVA_Y + 0.04, 32, 8.0));
+        b.cmd.spawn((Mesh3d(d), MeshMaterial3d(if pool { flow[k].clone() } else { crater[k].clone() }), NotShadowCaster, LevelEntity));
+        let ring: Vec<(Vec2, f32)> = (0..=40).map(|j| { let a = j as f32 / 40.0 * std::f32::consts::TAU; (c + Vec2::new(a.cos(), a.sin()) * r, 0.0) }).collect();
+        let crust_v = |p: Vec2, e: f32, _s: f32| tl::V { p: Vec3::new(p.x, tl::LAVA_Y + 0.075, p.y), uv: [p.x / 8.0, p.y / 8.0], c: [1.0, 1.0, 1.0, 0.95 * (1.0 - ss(0.0, 2.2, -e))] };
+        let cm = tl::rows_mesh(&tl::bank_rows(&ring, -1.0, &[0.0, -0.4, -0.9, -1.5, -2.2], &crust_v));
+        let cmh = b.meshes.add(cm);
+        b.cmd.spawn((Mesh3d(cmh), MeshMaterial3d(crust[1].clone()), NotShadowCaster, LevelEntity));
+        bank.push_rows(&tl::bank_rows(&ring, -1.0, &ES_BANK, &bank_v));
+        crack_acc.push_rows(&tl::bank_rows(&ring, -1.0, &ES_CRACK, &crack_v(kind)));
+        halo_acc[k].push_rows(&tl::bank_rows(&ring, -1.0, &ES_HALO, &halo_v));
+        // broken basalt lip chunks resting on the rim
+        for j in 0..(if pool { 10 } else { 6 }) {
             let a = j as f32 / 6.0 * std::f32::consts::TAU + hash1(i as u32 * 11 + j) * 0.9;
-            let rr = r * (1.12 + 0.18 * hash1(i as u32 * 13 + j));
-            let s = 0.35 + 0.5 * hash1(i as u32 * 17 + j);
-            b.cone(Vec3::new(x + a.cos() * rr, s * 0.6, z + a.sin() * rr), s * 0.8, s * 1.9, 5, Quat::from_euler(EulerRot::YXZ, a * 3.0, (hash1(j * 5) - 0.5) * 0.7, (hash1(j * 7) - 0.5) * 0.7), &basalt);
+            let rr = r + 0.5 + 1.2 * hash1(i as u32 * 13 + j);
+            let sz = 0.18 + 0.32 * hash1(i as u32 * 17 + j) * if pool { 1.8 } else { 1.0 };
+            let p = c + Vec2::new(a.cos(), a.sin()) * rr;
+            b.cone(Vec3::new(p.x, ground_y(p) + sz * 0.5, p.y), sz * 0.8, sz * 1.9, 5, Quat::from_euler(EulerRot::YXZ, a * 3.0, (hash1(j * 5) - 0.5) * 0.7, (hash1(j * 7) - 0.5) * 0.7), &basalt);
         }
+    }
+    let bm = b.meshes.add(bank.into_mesh());
+    b.cmd.spawn((Mesh3d(bm), MeshMaterial3d(ground_mat.clone()), LevelEntity));
+    let cm = b.meshes.add(crack_acc.into_mesh());
+    b.cmd.spawn((Mesh3d(cm), MeshMaterial3d(crack_add.clone()), NotShadowCaster, LevelEntity));
+    for (k, acc) in halo_acc.into_iter().enumerate() {
+        let hm = b.meshes.add(acc.into_mesh());
+        b.cmd.spawn((Mesh3d(hm), MeshMaterial3d(halo_mat[k].clone()), NotShadowCaster, LevelEntity));
     }
 
     // ---- Saurind's tower, burning eye, rim fortifications
@@ -667,7 +880,7 @@ fn build_volcano(
         for k in 0..=n {
             let t = -0.5 + k as f32 / n.max(1) as f32;
             let off = if along_z { Vec3::new(0.0, 0.0, t * (sz - 1.0)) } else { Vec3::new(t * (sx - 1.0), 0.0, 0.0) };
-            b.cyl(Vec3::new(br.c.x, 0.1, br.c.y) + off, 0.0 + 0.9, 0.4, &basalt);
+            b.cyl(Vec3::new(br.c.x, -0.45, br.c.y) + off, 0.9, 1.5, &basalt);
         }
         let axis = if along_z { Vec3::Z } else { Vec3::X };
         let perp = if along_z { Vec3::X } else { Vec3::Z };
@@ -826,6 +1039,7 @@ fn build_volcano(
     let lights = lava_lights();
     for (p, c) in &lights { b.point(*p, *c, 3.0e7, 46.0); }
     for &(x, z, r) in CRATERS.iter().filter(|c| c.2 >= 4.5) { b.point(Vec3::new(x, 2.4, z), Color::srgb(1.0, 0.45, 0.1), 1.6e7, 30.0 + r); }
+    for &(c, r, _) in pools().iter() { b.point(Vec3::new(c.x, 3.0, c.y), Color::srgb(1.0, 0.45, 0.1), 2.5e7, 40.0 + r); }
 
     // ---- ash, smoke
     let steam_img = images.add(fx::decal_image(fx::Decal::Steam, 121));
@@ -875,6 +1089,65 @@ fn build_volcano(
         b.cmd.spawn((Mesh3d(ember_mesh.clone()), MeshMaterial3d(ember_glow.clone()), Transform::from_translation(pos), Ember { vel: Vec3::new(rng.random_range(0.5..2.5), rng.random_range(0.8..2.6), rng.random_range(-0.6..0.6)), phase: rng.random_range(0.0..6.28) }, NotShadowCaster, LevelEntity));
     }
 
+    // ---- life along the land/lava interface (all shared meshes, capped counts)
+    let edge = edge_pts();
+    let chunk_mat = mats.add(StandardMaterial { base_color: Color::srgb(0.05, 0.04, 0.04), emissive: glow(0.14, 0.03, 0.0), perceptual_roughness: 0.9, ..default() });
+    let plate = b.meshes.add(Cylinder::new(0.5, 0.14).mesh().resolution(7));
+    let (mut n_float, mut n_rim, mut n_bub) = (0, 0, 0);
+    let bub_mesh = b.meshes.add(Sphere::new(0.5).mesh().uv(10, 7));
+    let bub_mat = emissive_mat(&mut mats, glow(1.5, 0.4, 0.04));
+    for (i, e) in edge.iter().enumerate() {
+        let i = i as u32;
+        let sign = if hash1(i * 5 + 1) > 0.5 { 1.0 } else { -1.0 };
+        // floating plates / chunks
+        if n_float < 130 && hash1(i * 7 + 2) < 0.3 {
+            n_float += 1;
+            let p = e.on_lava(0.45 + 0.45 * hash1(i * 7 + 3), sign);
+            let sz = 0.3 + 0.9 * hash1(i * 7 + 4).powi(2);
+            let rot = Quat::from_euler(EulerRot::YXZ, hash1(i * 7 + 5) * 6.28, (hash1(i * 7 + 6) - 0.5) * 0.25, (hash1(i * 7 + 8) - 0.5) * 0.25);
+            let base = Vec3::new(p.x, tl::LAVA_Y + 0.03, p.y);
+            if hash1(i * 11 + 1) < 0.55 {
+                b.cmd.spawn((Mesh3d(plate.clone()), MeshMaterial3d(chunk_mat.clone()), Transform::from_translation(base).with_rotation(rot).with_scale(Vec3::new(sz * 2.4, 1.0, sz * 1.9)), Bob { base, rot, ph: hash1(i * 3) * 6.28 }, NotShadowCaster, LevelEntity));
+            } else {
+                b.cmd.spawn((Mesh3d(spires[i as usize % 4].clone()), MeshMaterial3d(chunk_mat.clone()), Transform::from_translation(base - Vec3::Y * 0.1).with_rotation(rot).with_scale(Vec3::new(sz * 1.1, sz * 0.6, sz * 1.1)), Bob { base: base - Vec3::Y * 0.1, rot, ph: hash1(i * 3) * 6.28 }, NotShadowCaster, LevelEntity));
+            }
+        }
+        // charred rocks lying on the rim
+        if n_rim < 170 && hash1(i * 13 + 2) < 0.45 {
+            n_rim += 1;
+            let p = e.off_lava(0.5 + 3.8 * hash1(i * 13 + 3).powi(2), sign);
+            let sz = 0.2 + 0.55 * hash1(i * 13 + 4).powi(2);
+            b.spawn(spires[i as usize % 4].clone(), &spire_mat, Transform::from_xyz(p.x, ground_y(p) - 0.04, p.y).with_rotation(Quat::from_euler(EulerRot::YXZ, hash1(i * 13 + 5) * 6.28, (hash1(i * 13 + 6) - 0.5) * 0.7, (hash1(i * 13 + 7) - 0.5) * 0.7)).with_scale(Vec3::new(sz * 1.4, sz * (0.5 + hash1(i * 13 + 9)), sz * 1.4)));
+        }
+        // bubbles
+        if n_bub < 80 && hash1(i * 17 + 2) < 0.34 {
+            n_bub += 1;
+            let p = e.on_lava(0.7 * hash1(i * 17 + 3), sign);
+            let base = Vec3::new(p.x, tl::LAVA_Y + 0.04, p.y);
+            b.cmd.spawn((Mesh3d(bub_mesh.clone()), MeshMaterial3d(bub_mat.clone()), Transform::from_translation(base).with_scale(Vec3::ZERO), Bubble { base, ph: hash1(i * 17 + 4), period: 2.0 + 3.0 * hash1(i * 17 + 5), size: if e.river { 0.4 + 0.8 * hash1(i * 17 + 6) } else { 0.25 + 0.4 * hash1(i * 17 + 6) } }, NotShadowCaster, LevelEntity));
+        }
+    }
+    // steam wisps drifting off the river edges and mist where each lava-fall hits its pool
+    for k in 0..22usize {
+        let e = edge[(k * 11 + 3) % edge.len()];
+        if !e.river { continue; }
+        let p = e.off_lava(0.8, 1.0);
+        let m = mk_puff(&mut mats, glow(0.12, 0.03, 0.005));
+        let base = Vec3::new(p.x, 0.15, p.y);
+        b.cmd.spawn((Mesh3d(quad.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(base), fx::Steam { base, drift: Vec3::new(rng.random_range(0.2..1.0), rng.random_range(1.2..2.2), rng.random_range(-0.4..0.4)), phase: rng.random_range(0.0..1.0), speed: 0.1, size: rng.random_range(2.5..4.5), mat: m, tint: Vec3::new(0.2, 0.12, 0.1), peak: 0.3 }, NotShadowCaster, LevelEntity));
+    }
+    for (i, &(c, r, _)) in pools().iter().enumerate() {
+        for k in 0..2 {
+            let m = mk_puff(&mut mats, glow(0.14, 0.04, 0.006));
+            let base = Vec3::new(c.x + rng.random_range(-0.4..0.4) * r, 0.0, c.y + rng.random_range(-0.4..0.4) * r);
+            b.cmd.spawn((Mesh3d(quad.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(base), fx::Steam { base, drift: Vec3::new(rng.random_range(0.5..2.0), rng.random_range(3.0..4.5), rng.random_range(-1.0..1.0)), phase: (i * 2 + k) as f32 * 0.23, speed: 0.07, size: r * 1.8, mat: m, tint: Vec3::new(0.2, 0.12, 0.1), peak: 0.38 }, NotShadowCaster, LevelEntity));
+        }
+    }
+    // embers streaming off the lava edges
+    for _ in 0..90 {
+        b.cmd.spawn((Mesh3d(ember_mesh.clone()), MeshMaterial3d(ember_glow.clone()), Transform::from_xyz(0.0, -50.0, 0.0), EdgeEmber { age: 99.0, life: 1.0, vel: Vec3::ZERO }, NotShadowCaster, LevelEntity));
+    }
+
     // ---- LevelSpec
     spec.half_extent = HALF;
     spec.player_spawn = spawn_override();
@@ -884,7 +1157,7 @@ fn build_volcano(
     spec.cheese_spawns = cheese_spawn_list();
     spec.radiation_zones = Vec::new();
 
-    b.cmd.insert_resource(Anim { river, flow, crater, eye, cracks, splats });
+    b.cmd.insert_resource(Anim { river, flow, crater, eye, cracks, crust, splats });
 }
 
 /// Saurind's tower and eye; returns the eye material (pulsed by `eye_and_beam`).
@@ -964,6 +1237,9 @@ fn animate_lava(time: Res<Time>, anim: Res<Anim>, mut mats: ResMut<Assets<Standa
             m.emissive = glow(p, p, p);
         }
     }
+    // crust plates drift with the flow (rivers) or turn slowly (craters/pools)
+    if let Some(mut m) = mats.get_mut(&anim.crust[0]) { m.uv_transform = Affine2::from_scale_angle_translation(Vec2::splat(2.0), 0.0, Vec2::new(0.01 * t, -t * 0.12)); }
+    if let Some(mut m) = mats.get_mut(&anim.crust[1]) { m.uv_transform = Affine2::from_scale_angle_translation(Vec2::splat(2.0), 0.0, Vec2::new(0.012 * t, 0.008 * t)); }
     for (i, h) in anim.cracks.iter().enumerate() {
         if let Some(mut m) = mats.get_mut(h) {
             let k = (if i == 0 { 2.2 } else { 1.5 }) * (0.85 + 0.2 * (t * 0.7 + i as f32 * 3.0).sin());
@@ -1049,6 +1325,57 @@ fn embers(time: Res<Time>, cams: Query<(&Camera, &GlobalTransform), With<Camera3
     }
 }
 
+fn bob_chunks(time: Res<Time>, mut q: Query<(&Bob, &mut Transform)>) {
+    let t = time.elapsed_secs();
+    for (b, mut tf) in &mut q {
+        tf.translation.y = b.base.y + 0.035 * (t * 0.9 + b.ph).sin();
+        tf.rotation = Quat::from_rotation_z(0.05 * (t * 0.7 + b.ph).sin()) * Quat::from_rotation_x(0.04 * (t * 0.55 + b.ph * 2.0).sin()) * b.rot;
+    }
+}
+
+/// Bubbles swell, hang, then pop (shrink fast).
+fn bubbles(time: Res<Time>, mut q: Query<(&Bubble, &mut Transform)>) {
+    let t = time.elapsed_secs();
+    for (b, mut tf) in &mut q {
+        let u = (t / b.period + b.ph).fract();
+        let k = ss(0.0, 0.7, u) * (1.0 - ss(0.78, 0.84, u));
+        let s = b.size * (0.15 + 0.85 * k) * if k > 0.01 { 1.0 } else { 0.0 };
+        tf.translation = b.base + Vec3::Y * (0.05 * k);
+        tf.scale = Vec3::new(s, s * 0.55, s);
+    }
+}
+
+fn edge_embers(time: Res<Time>, cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>, mut q: Query<(&mut EdgeEmber, &mut Transform)>, mut ctr: Local<u32>) {
+    let Some(cam) = cam_pos(&cams) else { return };
+    let dt = time.delta_secs().min(0.05);
+    let t = time.elapsed_secs();
+    let edge = edge_pts();
+    for (mut e, mut tf) in &mut q {
+        e.age += dt;
+        if e.age >= e.life {
+            // reseed at a random edge point within 45 m of the camera (a few tries, else park far below)
+            let mut placed = false;
+            for _ in 0..6 {
+                *ctr = ctr.wrapping_add(1);
+                let pt = edge[(hash1(ctr.wrapping_mul(2654435761)) * edge.len() as f32) as usize % edge.len()];
+                let p = pt.on_lava(0.2 + 0.7 * hash1(*ctr + 7), if *ctr % 2 == 0 { 1.0 } else { -1.0 });
+                if p.distance(cam.xz()) < 45.0 {
+                    tf.translation = Vec3::new(p.x, tl::LAVA_Y + 0.2, p.y);
+                    e.vel = Vec3::new((hash1(*ctr + 11) - 0.5) * 1.2, 1.0 + 2.2 * hash1(*ctr + 13), (hash1(*ctr + 17) - 0.5) * 1.2);
+                    e.life = 1.8 + 3.0 * hash1(*ctr + 19);
+                    e.age = 0.0;
+                    placed = true;
+                    break;
+                }
+            }
+            if !placed { e.age = e.life - 0.3; tf.translation.y = -50.0; }
+            continue;
+        }
+        tf.translation += (e.vel + Vec3::new((t * 1.7 + e.life * 3.0).sin() * 0.5, 0.0, (t * 1.3 + e.life).cos() * 0.5)) * dt;
+        tf.scale = Vec3::splat((0.55 + 0.5 * (t * 9.0 + e.life * 5.0).sin().abs()) * (1.0 - ss(0.6, 1.0, e.age / e.life)));
+    }
+}
+
 fn eye_pulse(time: Res<Time>, anim: Res<Anim>, mut mats: ResMut<Assets<StandardMaterial>>) {
     let t = time.elapsed_secs();
     if let Some(mut m) = mats.get_mut(&anim.eye) {
@@ -1114,7 +1441,7 @@ mod tests {
         let c = cheese_spawn_list();
         assert!(c.iter().any(|(_, k)| *k == CheeseKind::Good) && c.iter().any(|(_, k)| *k == CheeseKind::Radioactive));
         assert!(PEPPERS <= 300, "pepper rain must stay capped");
-        assert!(lava_lights().len() + brazier_spots().iter().filter(|b| b.1).count() + CRATERS.len() <= 40, "point light budget");
+        assert!(lava_lights().len() + brazier_spots().iter().filter(|b| b.1).count() + CRATERS.len() + pools().len() <= 44, "point light budget");
     }
 
     #[test]
@@ -1158,6 +1485,36 @@ mod tests {
         let seen = flood(&g, cell_of(SPAWN.xz()));
         let c = cell_of(Vec2::new(0.0, -112.0));
         assert!(!seen[c.1][c.0], "Jesse reachable without any bridge: rivers do not block");
+    }
+
+    #[test]
+    fn visible_lava_matches_hazard_region() {
+        // the raster that carves the channels is built from the same segments/discs as `in_hazard`
+        let f = edge_field();
+        let mut n = 0;
+        for i in 0..6000u32 {
+            let p = Vec2::new((hash1(i * 3 + 1) * 2.0 - 1.0) * (HALF - 2.0), (hash1(i * 3 + 2) * 2.0 - 1.0) * (HALF - 2.0));
+            if on_bridge(p, 1.0) { continue; }
+            let e = f.at(p);
+            if in_hazard(p, 0.0) { assert!(e < 0.4, "hazard at {p} but carved edge distance {e}"); n += 1; }
+            if e < -0.4 { assert!(in_hazard(p, 0.5), "visible lava at {p} (e={e}) outside the damage zone"); }
+        }
+        assert!(n > 100, "sampled too few lava points ({n})");
+    }
+
+    #[test]
+    fn terrain_keeps_walkable_plain_flat() {
+        // relief + carve must stay within a few cm of y=0 on every dry cell the player/enemies can stand on
+        for p in enemy_spawn_list().into_iter().map(|e| e.0).chain(cheese_spawn_list().into_iter().map(|c| c.0)) {
+            assert!(ground_y(p.xz()).abs() < 0.15, "ground at {p} is {}", ground_y(p.xz()));
+        }
+        assert!(ground_y(SPAWN.xz()).abs() < 0.15);
+        assert!(ground_y(JESSE.xz()).abs() < 0.15 + 0.01);
+        // lava channels are really carved below the ground
+        let q = &paths()[0];
+        let mid = q.pts[q.pts.len() / 2].0;
+        assert!(ground_y(mid) < -0.5, "river bed not carved: {}", ground_y(mid));
+        assert!(!pools().is_empty() && pools().iter().all(|(c, r, _)| c.y + r < -HALF - 1.0), "splash pools must stay behind the north wall");
     }
 
     #[test]

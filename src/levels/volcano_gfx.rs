@@ -139,6 +139,44 @@ pub fn crack_image(seed: u32) -> Image {
     mipped(N, N, d, true, true)
 }
 
+/// Tileable cooled-crust plates (RGBA, straight alpha): dark basalt plates separated by thin gaps where the lava shows
+/// through; seams get a hot orange rim. Alpha is modulated per vertex (strong at the flow edges, weak mid-stream).
+pub fn crust_image(seed: u32) -> Image {
+    const N: u32 = 256;
+    const CELLS: i32 = 6;
+    let mut d = vec![0u8; (N * N * 4) as usize];
+    for y in 0..N {
+        for x in 0..N {
+            let (u, v) = (x as f32 / N as f32, y as f32 / N as f32);
+            let (px, py) = (u * CELLS as f32, v * CELLS as f32);
+            let (cx, cy) = (px.floor() as i32, py.floor() as i32);
+            let (mut f1, mut f2, mut id) = (9.0f32, 9.0f32, 0.0f32);
+            for oy in -1..=1 {
+                for ox in -1..=1 {
+                    let (gx, gy) = (cx + ox, cy + oy);
+                    let (wx, wy) = (gx.rem_euclid(CELLS), gy.rem_euclid(CELLS));
+                    let fx = gx as f32 + 0.1 + 0.8 * fh(wx, wy, seed);
+                    let fy = gy as f32 + 0.1 + 0.8 * fh(wx, wy, seed + 1);
+                    let dd = ((px - fx).powi(2) + (py - fy).powi(2)).sqrt();
+                    if dd < f1 { f2 = f1; f1 = dd; id = fh(wx, wy, seed + 2); } else if dd < f2 { f2 = dd; }
+                }
+            }
+            let edge = f2 - f1;
+            let n = pfbm(u, v, 8, 8, seed + 4, 4);
+            let plate = ss(0.02, 0.14 + 0.1 * id, edge);
+            let rim = (1.0 - ss(0.0, 0.07, edge)).powf(1.5);
+            let tone = 0.55 + 0.9 * id + 0.5 * n;
+            let base = [0.05 * tone, 0.038 * tone, 0.034 * tone];
+            let c = lerp3(base, [0.9, 0.28, 0.04], rim * 0.8);
+            let a = (plate * (0.78 + 0.22 * n) + rim * 0.5).clamp(0.0, 1.0);
+            let i = ((y * N + x) * 4) as usize;
+            for k in 0..3 { d[i + k] = (c[k].clamp(0.0, 1.0) * 255.0) as u8; }
+            d[i + 3] = (a * 255.0) as u8;
+        }
+    }
+    mipped(N, N, d, true, true)
+}
+
 // ---------------------------------------------------------------- eye of Saurind
 
 /// 256x384 RGBA: vertical-slit cat eye with a fiery iris and flame corona (straight alpha, for an unlit blended quad).
@@ -303,8 +341,8 @@ pub fn spire_mesh(seed: u32) -> Mesh {
 // ---------------------------------------------------------------- ribbons (rivers, lava-falls, halos)
 
 /// Ribbon along `pts` ((xz centre, half width)). `lat` = lateral samples (k_hw, add_m, alpha): offset = k*half_w + add.
-/// UV: u = lateral metres / 8, v = distance along the path / 8 (so a scrolling uv_transform flows downstream).
-pub fn ribbon(pts: &[(Vec2, f32)], lat: &[(f32, f32, f32)], y: &dyn Fn(Vec2) -> f32) -> Mesh {
+/// `y(p, centre)` gets the vertex position and its centre-line point. UV: u = lateral metres / 8, v = distance along the path / 8 (so a scrolling uv_transform flows downstream).
+pub fn ribbon(pts: &[(Vec2, f32)], lat: &[(f32, f32, f32)], y: &dyn Fn(Vec2, Vec2) -> f32) -> Mesh {
     let mut pos = Vec::new();
     let mut nrm = Vec::new();
     let mut uv = Vec::new();
@@ -319,7 +357,7 @@ pub fn ribbon(pts: &[(Vec2, f32)], lat: &[(f32, f32, f32)], y: &dyn Fn(Vec2) -> 
         for &(k, add, alpha) in lat {
             let off = k * pts[i].1 + add;
             let p = pts[i].0 + side * off;
-            pos.push([p.x, y(p), p.y]);
+            pos.push([p.x, y(p, pts[i].0), p.y]);
             nrm.push([0.0, 1.0, 0.0]);
             uv.push([off / 8.0, s / 8.0]);
             col.push([1.0, 1.0, 1.0, alpha]);
@@ -414,7 +452,7 @@ mod tests {
     #[test]
     fn ribbon_has_expected_vertex_count() {
         let pts: Vec<(Vec2, f32)> = (0..5).map(|i| (Vec2::new(0.0, i as f32 * 3.0), 4.0)).collect();
-        let m = ribbon(&pts, &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)], &|_| 0.0);
+        let m = ribbon(&pts, &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)], &|_, _| 0.0);
         assert_eq!(m.count_vertices(), 10);
     }
 }
