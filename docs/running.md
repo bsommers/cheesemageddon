@@ -13,7 +13,7 @@
 cargo run --release
 ```
 
-The menu starts; press **1-4** to pick a level (Desert, Bunker, Datacenter, City), **Enter** to start, **Q** to quit. The first release build is slow (Bevy).
+The menu starts; press **1-5** to pick a level (Desert, Bunker, Datacenter, City, Volcano), **Enter** to start, **Q** to quit. The first release build is slow (Bevy).
 
 ### Asset location
 
@@ -23,7 +23,7 @@ The menu starts; press **1-4** to pick a level (Desert, Bunker, Datacenter, City
 
 | Flag | Effect |
 |---|---|
-| `--level desert\|bunker\|datacenter\|city` | skip the menu and start that level (default desert) |
+| `--level desert\|bunker\|datacenter\|city\|volcano` | skip the menu and start that level (default desert) |
 | `--rt` | request Solari ray tracing (adds the required wgpu features at startup) |
 | `--no-rt` | force raster even if `--rt` is given |
 | `--shot <png>` | auto-screenshot after a delay then exit (QA tool) |

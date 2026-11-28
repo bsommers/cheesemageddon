@@ -4,7 +4,7 @@ Cheesemageddon is a for-fun, photoreal-leaning, post-apocalyptic FPS. It is also
 
 ## Story
 
-The cheese wars are over and cheese won. Radioactive cheese glows across the wastes; rats and mice have mutated into an army. You are **Super Colby**, an orange cat with a Cheese Blaster. In each of four locations, **Jesse the Grey** (a dilute tortie) is held in a cage of glowing radioactive cheese. Reach her, survive, hold **E** to free her. In Downtown Cheddar City the boss **Perring Parkway Pete**, a hulking rat, must fall first.
+The cheese wars are over and cheese won. Radioactive cheese glows across the wastes; rats and mice have mutated into an army. You are **Super Colby**, an orange cat with a Cheese Blaster. In each of five locations, **Jesse the Grey** (a dilute tortie) is held in a cage of glowing radioactive cheese. Reach her, survive, hold **E** to free her. In Downtown Cheddar City and again at Mount Cheddoom the boss **Perring Parkway Pete**, a hulking rat, must fall first.
 
 ## Characters
 
@@ -27,6 +27,7 @@ The cheese wars are over and cheese won. Radioactive cheese glows across the was
 2. **Vault 11-Brie** - concrete bunker with decals and wet floors.
 3. **Gouda-Mind Datacenter** - server hall, core, coolant leak, planar floor reflections.
 4. **Downtown Cheddar City** - gutted, burning skyline; the bigger Pete boss fight.
+5. **Mouldor: Mount Cheddoom** - finale: Lord Saurind's cheese volcano with burning slit-eye tower, rivers and craters of molten cheddar/swiss/leicester (touch = damage, cross by bridges), scotch-bonnet pepper rain, boss Pete and Jesse's cage at the gate.
 
 Screenshots live in `docs/screens/`. The look is improved but not yet fully photoreal.
 

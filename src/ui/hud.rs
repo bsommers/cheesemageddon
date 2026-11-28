@@ -77,6 +77,7 @@ fn objective(l: LevelId) -> &'static str {
         LevelId::Bunker => "Objective: fight through Vault 11-Brie and free Jesse",
         LevelId::Datacenter => "Objective: shut down the rogue Gouda-Mind AI and free Jesse",
         LevelId::City => "Objective: defeat Perring Parkway Pete and free Jesse",
+        LevelId::Volcano => "Objective: storm Mount Cheddoom, slay Perring Parkway Pete and free Jesse from Lord Saurind",
     }
 }
 

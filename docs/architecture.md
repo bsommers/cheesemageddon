@@ -12,7 +12,7 @@ src/
   render/        mod (look presets, post, RT toggle), mats, props, sky (HDRI cubemap), vignette, shotcam
   audio.rs       PlaySfx -> samples, ambience per level, music
   ui/            menu, hud
-  levels/        desert, bunker, datacenter, city
+  levels/        desert, bunker, datacenter, city, volcano
   entities/      player, enemies, boss, jesse, cheese, fatniss
 ```
 
@@ -54,7 +54,7 @@ stateDiagram-v2
     Won --> Menu: Enter / Space
 ```
 
-Level order: Desert -> Bunker -> Datacenter -> City (`LevelId::next`). Pause does not rebuild the level (`FreshStart` flag).
+Level order: Desert -> Bunker -> Datacenter -> City -> Volcano (`LevelId::next`). Pause does not rebuild the level (`FreshStart` flag).
 
 ## Spawn ordering
 

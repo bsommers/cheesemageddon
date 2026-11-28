@@ -246,6 +246,28 @@ def amb_city_wind():
     return normalize(body * gust + siren, 0.5)
 
 
+def amb_volcano_rumble():
+    """Mouldor bed: sub-bass magma rumble, slow tremor swells, crackling bubbling cheese and a roaring hot wind."""
+    d = 12.0
+    n = int(d * SR)
+    t = t_axis(d)
+    k = np.arange(n) / n
+    sub = bandpass_noise(n, 18, 90) * (0.75 + 0.25 * np.sin(2 * np.pi * k * 3 + 0.7))
+    tremor = (np.sin(2 * np.pi * 31 * t) + 0.6 * np.sin(2 * np.pi * 47 * t + 1.0)) * 0.12 * (0.5 + 0.5 * np.sin(2 * np.pi * k * 2) ** 2)
+    roar = bandpass_noise(n, 120, 900) * (0.25 + 0.2 * np.sin(2 * np.pi * k * 4 + 2.0) ** 2)
+    hiss = bandpass_noise(n, 2500, 7000) * 0.05 * (0.4 + 0.6 * np.sin(2 * np.pi * k * 5) ** 2)
+    pops = np.zeros(n)
+    for _ in range(70):  # bubbling-cheese pops (short low blips), wrapped so the loop stays seamless
+        s0 = int(RNG.integers(0, n))
+        f = float(RNG.uniform(90, 320))
+        ln = int(RNG.uniform(0.03, 0.09) * SR)
+        tt = np.arange(ln) / SR
+        blip = np.sin(2 * np.pi * (f + 400 * tt) * tt) * np.exp(-tt * 55) * float(RNG.uniform(0.15, 0.5))
+        idx = (s0 + np.arange(ln)) % n
+        pops[idx] += blip
+    return normalize(soft_clip(sub * 0.9 + tremor + roar + hiss + pops * 0.5, 1.4), 0.55)
+
+
 # ---------- music loop ----------
 
 def music_loop():
@@ -316,7 +338,8 @@ def main():
         "bunker_hum": amb_bunker_hum,
         "city_wind": amb_city_wind,
         "music": music_loop,
-        "datacenter_hum": amb_datacenter_hum,  # keep last: RNG order keeps other assets bit-identical
+        "datacenter_hum": amb_datacenter_hum,  # RNG order keeps earlier assets bit-identical
+        "volcano_rumble": amb_volcano_rumble,  # keep last
     }
     for name, fn in sfx.items():
         write_wav(name, fn())

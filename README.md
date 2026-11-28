@@ -18,7 +18,7 @@ Current build (v0.1.1, Linux/AMD, raster). Work in progress: improved, but not y
 | Engine | Bevy 0.20.1, wgpu (Vulkan on Linux, DX12 or Vulkan on Windows) |
 | Look | PBR textures (CC0), HDRI skies, SSAO, TAA, bloom, volumetric fog, depth of field, film grain, colour grading, AgX tonemap; bunker decals and wet floors, datacenter planar reflections, gutted burning city, fur-shell rats, a bigger Pete |
 | Ray tracing | `--rt` (Bevy **Solari**) is **experimental and currently renders incorrectly**; use the default raster renderer. See [docs/running.md](docs/running.md) |
-| Levels | The Glowing Wastes (desert), Vault 11-Brie (bunker), Gouda-Mind Datacenter, Downtown Cheddar City |
+| Levels | The Glowing Wastes (desert), Vault 11-Brie (bunker), Gouda-Mind Datacenter, Downtown Cheddar City, Mouldor: Mount Cheddoom (volcano finale) |
 | Status | Early, playable prototype (v0.1.1 pre-release, Linux only). Tested on Linux (AMD). **Windows 11 and NVIDIA are untested so far** |
 | Site | https://bsommers.github.io/cheesemageddon/ |
 | Assets | https://github.com/bsommers/cheesemageddon-assets |
@@ -61,7 +61,7 @@ Requires Rust >= 1.95 (see `rust-toolchain.toml`), a Vulkan or DX12 GPU, and on 
 
 ## How it was built (honestly)
 
-The code was produced by a swarm of Claude agents (15 tracked agent sessions: an orchestrator plus per-module agents for render, player, enemies, boss, Jesse and cheese, textures, audio, UI, the four levels, Fatniss model and AI, GPU debugging) coordinating through a shared contract file (`src/core.rs`) and a small token tracker in `tools/swarm-tracker`. The tracker's *estimated* total is roughly 48M tokens (dominated by cache reads) and about $32 at list prices. A human directed the design and reviews the results. Quality is prototype-level: several models are procedural, some visuals are rough, and balance is untested.
+The code was produced by a swarm of Claude agents (15 tracked agent sessions: an orchestrator plus per-module agents for render, player, enemies, boss, Jesse and cheese, textures, audio, UI, the five levels, Fatniss model and AI, GPU debugging) coordinating through a shared contract file (`src/core.rs`) and a small token tracker in `tools/swarm-tracker`. The tracker's *estimated* total is roughly 48M tokens (dominated by cache reads) and about $32 at list prices. A human directed the design and reviews the results. Quality is prototype-level: several models are procedural, some visuals are rough, and balance is untested.
 
 ## License
 

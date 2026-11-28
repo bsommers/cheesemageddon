@@ -12,3 +12,9 @@ game-factory commits 0a3b57e, 16cb05e unpushed (user must `git push` there). Tra
 
 ## Update: desert/city realism pass (assets2)
 Desert now uses Poly Haven `goegap` (CC0, clear midday 2k HDRI, sun taken from the sky); city uses `german_town_street` HDRI. New CC0 PBR sets (desert: sand_gravel, mud_cracked, rock_dry; city: asphalt_cracked2, sidewalk_slabs, facade_precast, facade_plaster, brick_worn), ~25 MB added; see assets/textures/INDEX.md. `tools/fetch_textures.mjs` is now idempotent (`--force`, `--only <biome|biome/name>`, per-sky `res`). Known: far desert hills show contour banding (planar UVs stretch on steep slopes); city lighting only marginally changed by the new HDRI. Shots: out/final3_{desert,city}_{1..4}.png.
+
+## Update (visual pass 3 + 5th level)
+Done: desert neutral grade + clear-sky HDRI (goegap) + PBR sand/mud/rock; city cars/windows/fire/smoke + asphalt/sidewalk/facade PBR + daytime HDRI; Pete hit sphere fixed (3.8m); InteractPrompt wired for Jesse; tracker agent map updated.
+NEW level 5 (finale): **Mouldor: Mount Cheddoom** (LevelId::Volcano, `--level volcano`, src/levels/volcano{,_gfx}.rs). Molten cheese rivers/craters damage player, pepper rain, Saurind's tower/eye, procedural fire sky (tools/gen_volcano_sky.py). 58 tests pass.
+Known weak: volcano sky muddy orange w/ contour, mountain smooth cone, peppers look like lumps; desert far hills contour banding (needs triplanar), city lighting flat, billboards mint rectangles; `--rt` broken; perf unmeasured; Windows/NVIDIA untested.
+Pages/README/docs updated for 5 levels. game-factory commit 58cd00a (+0a3b57e, 16cb05e) local, user must push.

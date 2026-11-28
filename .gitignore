@@ -3,3 +3,4 @@ out/
 .tracker/events/
 node_modules/
 *.log
+tools/__pycache__/

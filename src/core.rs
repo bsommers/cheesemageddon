@@ -5,11 +5,11 @@ use bevy::prelude::*;
 pub enum AppState { #[default] Boot, Menu, Playing, Paused, Won, Lost }
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum LevelId { #[default] Desert, Bunker, Datacenter, City }
+pub enum LevelId { #[default] Desert, Bunker, Datacenter, City, Volcano }
 impl LevelId {
-    pub const ALL: [LevelId; 4] = [LevelId::Desert, LevelId::Bunker, LevelId::Datacenter, LevelId::City];
-    pub fn next(self) -> Option<LevelId> { match self { LevelId::Desert => Some(LevelId::Bunker), LevelId::Bunker => Some(LevelId::Datacenter), LevelId::Datacenter => Some(LevelId::City), LevelId::City => None } }
-    pub fn title(self) -> &'static str { match self { LevelId::Desert => "The Glowing Wastes", LevelId::Bunker => "Vault 11-Brie", LevelId::Datacenter => "Gouda-Mind Datacenter", LevelId::City => "Downtown Cheddar City" } }
+    pub const ALL: [LevelId; 5] = [LevelId::Desert, LevelId::Bunker, LevelId::Datacenter, LevelId::City, LevelId::Volcano];
+    pub fn next(self) -> Option<LevelId> { match self { LevelId::Desert => Some(LevelId::Bunker), LevelId::Bunker => Some(LevelId::Datacenter), LevelId::Datacenter => Some(LevelId::City), LevelId::City => Some(LevelId::Volcano), LevelId::Volcano => None } }
+    pub fn title(self) -> &'static str { match self { LevelId::Desert => "The Glowing Wastes", LevelId::Bunker => "Vault 11-Brie", LevelId::Datacenter => "Gouda-Mind Datacenter", LevelId::City => "Downtown Cheddar City", LevelId::Volcano => "Mouldor: Mount Cheddoom" } }
 }
 
 /// Marker: despawned when a level is torn down.

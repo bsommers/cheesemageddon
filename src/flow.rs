@@ -7,10 +7,10 @@ impl Plugin for FlowPlugin { fn build(&self, app: &mut App) {
        .init_resource::<Score>().init_resource::<BossBar>().init_resource::<AmmoHud>().init_resource::<HealthHud>()
        .add_message::<LevelComplete>().add_message::<JesseRescued>();
     configure_sets(app);
-    // `--level desert|bunker|datacenter|city`: skip the menu (used by QA screenshots).
+    // `--level desert|bunker|datacenter|city|volcano`: skip the menu (used by QA screenshots).
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--level") {
-        let lv = match args.get(i + 1).map(String::as_str) { Some("bunker") => LevelId::Bunker, Some("datacenter") => LevelId::Datacenter, Some("city") => LevelId::City, _ => LevelId::Desert };
+        let lv = match args.get(i + 1).map(String::as_str) { Some("bunker") => LevelId::Bunker, Some("datacenter") => LevelId::Datacenter, Some("city") => LevelId::City, Some("volcano") => LevelId::Volcano, _ => LevelId::Desert };
         app.insert_resource(lv).insert_resource(SkipMenu);
         app.add_systems(Update, skip_menu.run_if(|s: Res<State<AppState>>| matches!(**s, AppState::Boot | AppState::Menu)));
     }

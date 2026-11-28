@@ -91,6 +91,7 @@ fn start_level_audio(
         LevelId::Bunker => "audio/bunker_hum.wav",
         LevelId::Datacenter => "audio/datacenter_hum.wav",
         LevelId::City => "audio/city_wind.wav",
+        LevelId::Volcano => "audio/volcano_rumble.wav",
     };
     commands.spawn((
         AudioPlayer::<AudioSource>(asset_server.load(ambience_path)),

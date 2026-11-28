@@ -192,8 +192,29 @@ impl LookPreset {
             ..Self::neutral()
         }
     }
+    /// Mouldor: Mount Cheddoom. Fiery ash sky (procedural HDRI, tools/gen_volcano_sky.py), furnace-red fog, dim orange key light.
+    pub fn volcano() -> Self {
+        Self {
+            sun_dir: Vec3::new(0.25, -0.62, -0.74).normalize(),
+            sun_color: Color::srgb(1.0, 0.45, 0.18),
+            illuminance: 9_000.0,
+            sky_sun_gain: 0.0,
+            ambient: Color::srgb(0.9, 0.38, 0.2),
+            fog_color: Color::srgb(0.26, 0.06, 0.025),
+            fog_density: 0.0014,
+            exposure: 12.2,
+            sky_hdr: Some("textures/sky/volcano_fire.hdr"),
+            sky_brightness: 1100.0,
+            env_intensity: 1500.0,
+            sun_from_sky: false,
+            ambient_brightness: 10.0,
+            saturation: 1.08,
+            contrast: 1.15,
+            ..Self::neutral()
+        }
+    }
     pub fn for_level(l: LevelId) -> Self {
-        match l { LevelId::Desert => Self::desert(), LevelId::Bunker => Self::bunker(), LevelId::Datacenter => Self::datacenter(), LevelId::City => Self::city() }
+        match l { LevelId::Desert => Self::desert(), LevelId::Bunker => Self::bunker(), LevelId::Datacenter => Self::datacenter(), LevelId::City => Self::city(), LevelId::Volcano => Self::volcano() }
     }
 }
 
@@ -320,6 +341,7 @@ fn post_tune(l: LevelId, p: &mut LookPreset) {
         LevelId::Desert => { p.temperature = -0.02; p.tint = 0.02; p.shadow_gamma = 1.18; p.highlight_gain = 0.94; p.grain = 0.018; p.dof_aperture = 1.5; }
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
+        LevelId::Volcano => { p.temperature = 0.03; p.tint = 0.0; p.shadow_gamma = 1.12; p.highlight_gain = 0.95; p.grain = 0.024; p.vignette = 0.45; p.dof_aperture = 1.5; }
         LevelId::City => { p.temperature = -0.13; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
     }
 }
