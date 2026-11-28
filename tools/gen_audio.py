@@ -224,6 +224,18 @@ def amb_bunker_hum():
     return normalize(hum + rumble + air, 0.5)
 
 
+def amb_datacenter_hum():
+    """Server-hall bed: 60 Hz mains hum + harmonics, broadband fan roar, high fan whine with slow beating."""
+    d = 12.0
+    t = t_axis(d)
+    hum = sum(np.sin(2 * np.pi * 60 * k * t) / k ** 1.6 for k in range(1, 6)) * 0.35
+    roar = bandpass_noise(len(t), 150, 1400) * 0.55
+    hiss = bandpass_noise(len(t), 2500, 6000) * 0.07
+    whine = (np.sin(2 * np.pi * 1200 * t) + 0.6 * np.sin(2 * np.pi * 1205 * t) + 0.3 * np.sin(2 * np.pi * 2410 * t)) * 0.025
+    whine *= 0.7 + 0.3 * np.sin(2 * np.pi * 1 * t)  # integer Hz so the 12 s loop is seamless
+    return normalize(hum + roar + hiss + whine, 0.5)
+
+
 def amb_city_wind():
     d = 12.0
     n = int(d * SR)
@@ -304,6 +316,7 @@ def main():
         "bunker_hum": amb_bunker_hum,
         "city_wind": amb_city_wind,
         "music": music_loop,
+        "datacenter_hum": amb_datacenter_hum,  # keep last: RNG order keeps other assets bit-identical
     }
     for name, fn in sfx.items():
         write_wav(name, fn())
