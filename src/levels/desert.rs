@@ -14,7 +14,7 @@ pub struct DesertPlugin;
 impl Plugin for DesertPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::Playing), build_desert.in_set(SpawnSet::Level))
-            .add_systems(Update, (spin_tumbleweeds, pulse_glow).run_if(in_state(AppState::Playing)));
+            .add_systems(Update, (spin_tumbleweeds, pulse_glow, scroll_water).run_if(in_state(AppState::Playing)));
     }
 }
 
@@ -73,52 +73,149 @@ fn fbm(x: f32, z: f32) -> f32 {
     s
 }
 
-/// Terrain height. Playable box (|x|<95, -180<z<80) is near flat (<0.3); dunes grow outside.
-fn height(x: f32, z: f32) -> f32 {
+use super::terrain::{self as tr, Heightfield, Layer};
+use std::sync::OnceLock;
+
+// Wind blows toward +WIND (x,z); sand piles on the upwind (-WIND) face of obstacles.
+const WIND: Vec2 = Vec2::new(0.8, 0.6);
+const POOL: Vec2 = Vec2::new(-132.0, 26.0);
+const WATER_Y: f32 = -0.55;
+const VENTS: [(f32, f32, f32); 5] = [(260.0, -250.0, 1.0), (330.0, -120.0, 1.4), (-300.0, -330.0, 1.2), (170.0, -390.0, 1.8), (-380.0, -180.0, 0.9)];
+
+fn bump(x: f32, c: f32, w: f32) -> f32 {
+    let t = (x - c) / w;
+    (-t * t).exp()
+}
+/// Playa noise field; pans only form in the near field (fades out over 150..260 m so hills stay rock/sand).
+fn playa_raw(x: f32, z: f32) -> f32 {
+    let r = (x * x + z * z).sqrt();
+    tr::fbm(x * 0.022 + 21.0, z * 0.022 - 13.0, 41, 4) + (tr::vnoise(x * 0.7, z * 0.7, 43) - 0.5) * 0.02 - 0.3 * tr::smoothstep(150.0, 260.0, r)
+}
+fn pool_dist(x: f32, z: f32) -> f32 {
+    ((x - POOL.x).powi(2) + (z - POOL.y).powi(2)).sqrt() + (tr::fbm(x * 0.13, z * 0.13, 47, 3) - 0.5) * 6.0
+}
+fn road_dist(x: f32, z: f32) -> f32 {
+    let on = tr::smoothstep(-179.0, -170.0, z) * (1.0 - tr::smoothstep(74.0, 82.0, z));
+    if on <= 0.0 { 999.0 } else { (x - road_x(z)).abs() + (1.0 - on) * 40.0 }
+}
+
+/// Un-attenuated relief (>= 0): wind dunes with slip faces, rolling ridged hills, terraced mesas, outcrops, arroyo carving.
+fn relief(x: f32, z: f32) -> f32 {
+    let r = (x * x + z * z).sqrt();
+    let warp = tr::fbm(x * 0.006 + 3.0, z * 0.006, 7, 3) * 2.0 - 1.0;
+    let ph = (x * WIND.x + z * WIND.y) / 75.0 + warp * 1.6;
+    let dmask = tr::smoothstep(0.35, 0.6, tr::fbm(x * 0.008 + 9.0, z * 0.008, 11, 3));
+    let dunes = tr::dune_profile(ph) * 15.0 * dmask + tr::fbm(x * 0.02, z * 0.02, 5, 4) * 9.0;
+    let hills = (tr::ridged(x * 0.0042 + 20.0, z * 0.0042, 3, 3) * 0.5 + tr::fbm(x * 0.005 + 70.0, z * 0.005, 17, 3) * 0.7) * (14.0 + 75.0 * tr::smoothstep(150.0, 800.0, r));
+    let mesa_n = tr::fbm(x * 0.006 + 50.0, z * 0.006 - 20.0, 13, 3);
+    let mesa = tr::terrace(tr::smoothstep(0.5, 0.64, mesa_n) * 36.0, 8.5, 0.88);
+    let out = tr::ridged(x * 0.03, z * 0.03, 21, 3).powf(3.0) * 7.0 * tr::smoothstep(0.52, 0.7, tr::fbm(x * 0.01 + 4.0, z * 0.01, 23, 2));
+    let mut rel = dunes + hills * 0.7 + mesa + out;
+    // rock strata ledges in patches
+    let strata = tr::smoothstep(0.42, 0.62, tr::fbm(x * 0.011 - 8.0, z * 0.011, 25, 2)) * 0.75;
+    rel += (tr::terrace(rel, 5.5, 0.7) - rel) * strata;
+    // dry arroyos
+    let g = tr::gully_mask(x, z, 31, 0.009, 0.03);
+    rel - g * rel.min(7.0)
+}
+
+fn raw_height(x: f32, z: f32) -> f32 {
     let dx = (x.abs() - 95.0).max(0.0);
     let dz = if z > 80.0 { z - 80.0 } else if z < -180.0 { -180.0 - z } else { 0.0 };
     let d = (dx * dx + dz * dz).sqrt();
-    let k = ((d - 4.0) / 40.0).clamp(0.0, 1.0);
-    let k = k * k * (3.0 - 2.0 * k);
-    let ripple = (fbm(x * 0.05 + 11.0, z * 0.05) - 0.5) * 0.4; // |.|<=0.2
-    let ridge = 1.0 - (fbm(x * 0.011 + 5.0, z * 0.011) * 2.0 - 1.0).abs();
-    let dune = (fbm(x * 0.018, z * 0.018) - 0.35).max(0.0) * 32.0
-        + ridge.powf(3.0) * 9.0
-        + ((x * 0.07 + fbm(x * 0.01, z * 0.01) * 6.0).sin() * 0.5 + 0.5) * 3.0;
+    let k = tr::smoothstep(4.0, 44.0, d);
     let r = (x * x + z * z).sqrt();
-    let mesa = ((r - 175.0) / 15.0).clamp(0.0, 1.0) * (fbm(x * 0.03 + 50.0, z * 0.03) * 22.0);
-    let edge = {
-        let e = (x.abs().max(z.abs() * 0.8) - 175.0) / 22.0;
-        1.0 - e.clamp(0.0, 1.0)
-    };
-    ripple + k * (dune + mesa) * edge
+    let linf = x.abs().max(z.abs());
+    let far = 1.0 + tr::smoothstep(200.0, 550.0, r) * 0.8;
+    let fade = 1.0 - tr::smoothstep(1000.0, 1290.0, linf);
+    let mut rel = relief(x, z) * k * far * fade;
+    // flat oasis apron
+    let pd = pool_dist(x, z);
+    rel *= tr::smoothstep(22.0, 60.0, pd);
+    let dr = road_dist(x, z);
+    let ripple = (tr::fbm(x * 0.05 + 11.0, z * 0.05, 2, 3) - 0.5) * 0.4 * tr::smoothstep(5.0, 9.0, dr);
+    let mut h = rel + ripple - 0.3 * tr::smoothstep(200.0, 1000.0, linf);
+    // road: dirt berm and drainage ditch beside the asphalt
+    if dr < 30.0 {
+        h += 0.16 * bump(dr, 7.6, 1.2) - 0.09 * bump(dr, 10.2, 1.6);
+    }
+    // playa: shallow eroded pan with a raised, crusted lip
+    let pr = playa_raw(x, z);
+    h += -0.12 * tr::smoothstep(0.56, 0.74, pr) + 0.035 * bump(pr, 0.565, 0.035);
+    // oasis basin
+    let bowl = 1.0 - tr::smoothstep(6.5, 24.5, pd);
+    h -= bowl.powf(1.5) * 1.7;
+    h
+}
+
+fn vent_levels() -> &'static [f32; 5] {
+    static L: OnceLock<[f32; 5]> = OnceLock::new();
+    L.get_or_init(|| {
+        let mut o = [0.0; 5];
+        for (i, v) in VENTS.iter().enumerate() {
+            o[i] = raw_height(v.0, v.1).max(0.0);
+        }
+        o
+    })
+}
+
+/// Terrain height. Playable box (|x|<95, -180<z<80) is near flat (|h|<0.3); relief grows outside it and out to the far ridges.
+fn height(x: f32, z: f32) -> f32 {
+    let mut h = raw_height(x, z);
+    for (i, v) in VENTS.iter().enumerate() {
+        let d = ((x - v.0).powi(2) + (z - v.1).powi(2)).sqrt();
+        let w = 1.0 - tr::smoothstep(13.0 * v.2, 30.0 * v.2, d);
+        if w > 0.0 { h += (vent_levels()[i] - h) * w; }
+    }
+    h
 }
 
 /// Cracked highway from the player spawn toward Jesse's crater, hugging the terrain.
 fn road_x(z: f32) -> f32 { (z * 0.035).sin() * 14.0 + (z * 0.011).cos() * 8.0 }
+/// Asphalt strip whose lateral edges are ragged / eaten by drifting sand: vertex alpha blends into gravel shoulders below.
 fn build_road() -> Mesh {
-    let (n, w) = (170usize, 5.5f32);
-    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    let (n, w) = (250usize, 5.5f32);
+    let lat = 25usize;
+    let (mut pos, mut nor, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
     for i in 0..n {
-        let z = 75.0 - i as f32 * 1.5;
+        let z = 75.0 - i as f32 * 1.0;
         let cx = road_x(z);
-        let ang = (road_x(z - 0.5) - road_x(z + 0.5)).atan2(1.0);
-        let (dx, dz) = (ang.cos(), ang.sin());
-        for s in [-1.0f32, 1.0] {
-            let (x, zz) = (cx + s * w * dx, z + s * w * dz * 0.0);
-            pos.push([x, height(x, zz) + 0.04, zz]);
+        let end = tr::smoothstep(-178.0, -168.0, z) * (1.0 - tr::smoothstep(74.0, 78.0, z).max(0.0));
+        for j in 0..lat {
+            let t = j as f32 / (lat - 1) as f32 * 2.0 - 1.0; // -1..1 across (1 = nominal edge at 0.8)
+            let o = t * w * 1.3;
+            let x = cx + o;
+            let side = if t < 0.0 { 0.0 } else { 1.0 };
+            let wob = (tr::fbm(z * 0.35, side * 9.0 + 3.0, 61, 3) - 0.5) * 1.6 + (tr::vnoise(z * 2.5, side * 5.0, 62) - 0.5) * 0.7;
+            let eo = o.abs();
+            // broken edge: alpha falls off around 0.86w..1.12w with noisy position
+            let edge_a = 1.0 - tr::smoothstep(w * 0.86 + wob, w * 1.12 + wob + 0.35, eo);
+            // sand drifts creeping over the asphalt from the upwind side
+            let drift_n = tr::fbm(x * 0.11 + 2.0, z * 0.11, 63, 4);
+            let drift = tr::smoothstep(0.62, 0.85, drift_n) * (0.35 + 0.65 * tr::smoothstep(w * 0.2, w * 0.9, eo));
+            let a = (edge_a * (1.0 - drift * 0.92) * end).clamp(0.0, 1.0);
+            let dirt = drift.max(tr::smoothstep(w * 0.55, w * 0.95, eo) * 0.35);
+            let k = 0.8 + 0.4 * tr::vnoise(x * 1.7, z * 1.7, 64);
+            let c = Vec3::new(1.0, 1.0, 1.0).lerp(Vec3::new(1.9, 1.6, 1.25), dirt) * k;
+            let h = height(x, z);
+            pos.push([x, h + 0.05 + 0.02 * (1.0 - edge_a), z]);
             nor.push([0.0, 1.0, 0.0]);
-            uv.push([(s + 1.0) * 0.5 * w * 2.0, -z]);
+            uv.push([o + w * 1.3, -z]);
+            col.push([c.x, c.y, c.z, a]);
         }
     }
     for i in 0..n - 1 {
-        let a = (i * 2) as u32;
-        idx.extend_from_slice(&[a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+        for j in 0..lat - 1 {
+            let a = (i * lat + j) as u32;
+            let (b, c, d) = (a + 1, a + lat as u32, a + lat as u32 + 1);
+            idx.extend_from_slice(&[a, b, c, b, d, c]);
+        }
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
         .with_inserted_indices(Indices::U32(idx))
 }
 
@@ -127,64 +224,130 @@ fn sstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Terrain albedo (linear-ish multiplier on the sand texture) and playa-overlay mask, blended by slope/height/noise.
-fn terrain_color(x: f32, z: f32, h: f32, ny: f32) -> (Vec3, f32) {
+/// Everything the colour layers need at one terrain point.
+struct Surf {
+    sp: tr::Splat,
+    fine: f32,
+    wet: f32,
+    crust: f32,
+    haze: f32,
+    ny: f32,
+    h: f32,
+    x: f32,
+    z: f32,
+}
+fn surf(x: f32, z: f32, h: f32, ny: f32) -> Surf {
     let fine = vnoise(x * 0.9, z * 0.9) * 0.5 + vnoise(x * 0.23, z * 0.23) * 0.5;
-    let sand_a = Vec3::new(0.98, 0.9, 0.78);
-    let sand_b = Vec3::new(0.7, 0.62, 0.55);
-    let ripple = ((x * 0.35 + z * 0.12 + fbm(x * 0.05, z * 0.05) * 9.0).sin() * 0.5 + 0.5) * 0.18;
-    let mut c = sand_a.lerp(sand_b, (fbm(x * 0.02 + 9.0, z * 0.02) * 1.6 - 0.2).clamp(0.0, 1.0)) * (0.9 + ripple + fine * 0.14) * (0.78 + 0.5 * fbm(x * 0.007 + 31.0, z * 0.007 - 5.0)) * (0.92 + 0.16 * vnoise(x * 2.7, z * 2.7));
-    // gravel / desert pavement
-    let gp = sstep(0.55, 0.70, fbm(x * 0.035 - 4.0, z * 0.035 + 2.0));
-    let gravel = Vec3::new(0.46, 0.42, 0.38) * (0.7 + fine * 0.7);
-    c = c.lerp(gravel, gp * 0.85);
-    // playa mask: pale cracked clay in low flat basins
-    let pm = sstep(0.56, 0.78, fbm(x * 0.022 + 21.0, z * 0.022 - 13.0)) * sstep(0.7, 0.95, ny) * (1.0 - sstep(3.0, 9.0, h));
-    let playa = Vec3::new(1.0, 0.92, 0.8) * (0.85 + fine * 0.25);
-    c = c.lerp(playa, pm * 0.8);
-    // steep slopes and height: strata rock
-    let slope = 1.0 - sstep(0.62, 0.9, ny);
-    let band = ((h * 1.7 + fbm(x * 0.06, z * 0.06) * 5.0).sin() * 0.5 + 0.5).powf(1.5);
-    let rock = Vec3::new(0.55, 0.45, 0.4).lerp(Vec3::new(0.72, 0.64, 0.57), band * 0.6) * (0.8 + fine * 0.4);
-    c = c.lerp(rock, slope.max(sstep(8.0, 22.0, h) * 0.5));
-    // the source sand texture is strongly orange: pull the vertex tint towards grey so the ground reads as dusty tan
-    let l = c.dot(Vec3::new(0.3, 0.59, 0.11));
-    (Vec3::splat(l).lerp(c, 0.7) * Vec3::new(1.0, 1.0, 1.1), pm)
+    let dr = road_dist(x, z);
+    let chan = tr::gully_mask(x, z, 31, 0.009, 0.03) * 0.8 + 0.9 * bump(dr, 6.4, 1.1) * if dr < 30.0 { 1.0 } else { 0.0 };
+    let pr = playa_raw(x, z);
+    let mut sp = tr::splat_weights(ny, h, tr::fbm(x * 0.035 - 4.0, z * 0.035 + 2.0, 51, 4), pr, chan.clamp(0.0, 1.0));
+    // road bed and berm are never mud/rock: dust/gravel only
+    if dr < 12.0 { let k = 1.0 - sstep(7.0, 12.0, dr); sp.mud *= 1.0 - k; sp.rock *= 1.0 - k * 0.8; let s = sp.sum().max(1e-4); sp = tr::Splat { sand: (sp.sand + 1.0 - s).max(0.0), ..sp }; }
+    let wet = tr::wet_sand_factor((h - WATER_Y).max(0.0) * 4.0, 2.4) * if pool_dist(x, z) < 40.0 { 1.0 } else { 0.0 };
+    let crust = bump(pr, 0.60, 0.035);
+    let r = (x * x + z * z).sqrt();
+    let haze = sstep(260.0, 1500.0, r).powf(0.8) * 0.5;
+    Surf { sp, fine, wet, crust, haze, ny, h, x, z }
+}
+impl Surf {
+    fn rock_tone(&self) -> Vec3 {
+        let (x, z, h) = (self.x, self.z, self.h);
+        let band = ((h * 1.7 + fbm(x * 0.06, z * 0.06) * 5.0).sin() * 0.5 + 0.5).powf(1.5);
+        let fine2 = ((h * 5.5 + fbm(x * 0.2, z * 0.2) * 4.0).sin() * 0.5 + 0.5) * 0.22;
+        let strat = Vec3::new(0.66, 0.47, 0.34).lerp(Vec3::new(0.84, 0.66, 0.48), band * 0.45).lerp(Vec3::new(0.7, 0.4, 0.28), sstep(0.7, 1.0, (h * 0.37).sin() * 0.5 + 0.5) * 0.35);
+        strat * (0.78 + fine2 + self.fine * 0.35)
+    }
+    fn finish(&self, c: Vec3) -> Vec3 {
+        let mut c = c;
+        c *= 1.0 - self.wet * 0.5;
+        let l = c.dot(Vec3::new(0.3, 0.59, 0.11));
+        c = Vec3::splat(l).lerp(c, 0.85) * Vec3::new(1.1, 1.0, 0.9);
+        let hz = Vec3::new(0.8, 0.77, 0.78);
+        c.lerp(hz * (0.6 + 0.4 * l), self.haze)
+    }
 }
 
-/// Heightfield terrain. `playa` = overlay copy whose vertex alpha is the cracked-clay mask.
-fn build_terrain(playa: bool) -> Mesh {
-    let n = GRID + 1;
-    let step = SIZE / GRID as f32;
-    let mut pos = Vec::with_capacity(n * n);
-    let mut nor = Vec::with_capacity(n * n);
-    let mut uv = Vec::with_capacity(n * n);
-    let mut col = Vec::with_capacity(n * n);
-    for iz in 0..n {
-        for ix in 0..n {
-            let x = -SIZE / 2.0 + ix as f32 * step;
-            let z = -SIZE / 2.0 + iz as f32 * step;
-            let h = height(x, z);
-            let e = 0.5;
-            let nv = Vec3::new(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalize();
-            pos.push([x, h + if playa { 0.025 } else { 0.0 }, z]);
-            nor.push(nv.to_array());
+/// Base ground colour: sand/gravel/mud/rock splat albedo with dune ripples, roadside gravel spill, dirt berm, wet shore.
+fn color_base(x: f32, z: f32, h: f32, ny: f32) -> [f32; 4] {
+    let s = surf(x, z, h, ny);
+    let fine = s.fine;
+    let sand_a = Vec3::new(0.98, 0.9, 0.78);
+    let sand_b = Vec3::new(0.7, 0.62, 0.55);
+    // wind ripples run across the wind direction
+    let ripple = (((x * WIND.x + z * WIND.y) * 1.9 + fbm(x * 0.05, z * 0.05) * 9.0).sin() * 0.5 + 0.5) * 0.14;
+    let mut sand = sand_a.lerp(sand_b, (fbm(x * 0.02 + 9.0, z * 0.02) * 1.6 - 0.2).clamp(0.0, 1.0)) * (0.9 + ripple + fine * 0.14) * (0.78 + 0.5 * fbm(x * 0.007 + 31.0, z * 0.007 - 5.0)) * (0.92 + 0.16 * vnoise(x * 2.7, z * 2.7));
+    // sheltered lee / lowland tends to be darker, windblown crests paler
+    sand *= 0.92 + 0.14 * sstep(0.0, 12.0, h);
+    let gravel = Vec3::new(0.56, 0.5, 0.44) * (0.75 + fine * 0.6);
+    let mud = Vec3::new(0.95, 0.86, 0.74) * (0.85 + fine * 0.25);
+    let mut c = s.sp.albedo(sand, gravel, mud, s.rock_tone());
+    // dirt berm
+    let dr = road_dist(x, z);
+    if dr < 14.0 { c = c.lerp(Vec3::new(0.5, 0.41, 0.32) * (0.8 + fine * 0.4), bump(dr, 8.0, 1.5) * 0.65); }
+    // salt crust pales the playa rim
+    c = c.lerp(Vec3::new(1.0, 0.98, 0.92), s.crust * 0.6);
+    let c = s.finish(c);
+    [c.x, c.y, c.z, 1.0]
+}
+/// Playa overlay (cracked-mud texture): alpha = mud weight, soft at the eroded rim.
+fn color_mud(x: f32, z: f32, h: f32, ny: f32) -> [f32; 4] {
+    let s = surf(x, z, h, ny);
+    let c = s.finish(Vec3::new(1.0, 0.92, 0.8) * (0.85 + s.fine * 0.25)).lerp(Vec3::new(1.0, 0.98, 0.9), s.crust * 0.5);
+    let a = (s.sp.mud * 1.15).clamp(0.0, 1.0);
+    [c.x * 1.1, c.y * 1.1, c.z * 1.1, sstep(0.04, 0.96, a)]
+}
+/// Rock overlay (rock texture): alpha = rock weight, strata colour; steep triangles use arc-length side UVs.
+fn color_rock(x: f32, z: f32, h: f32, ny: f32) -> [f32; 4] {
+    let s = surf(x, z, h, ny);
+    let c = s.finish(s.rock_tone() * 1.5);
+    let a = (s.sp.rock * 1.2).clamp(0.0, 1.0);
+    [c.x, c.y, c.z, sstep(0.05, 0.95, a)]
+}
+
+/// Main (fine) terrain: base + playa overlay + rock overlay, sharing one height sampling.
+fn build_terrain() -> [Mesh; 3] {
+    let mut cfg = Heightfield::new(-SIZE / 2.0, -SIZE / 2.0, SIZE, GRID);
+    cfg.skirt = 4.0;
+    let m = tr::build_layers(&cfg, &height, &[
+        Layer { color: &color_base, min_alpha: -1.0, y_lift: 0.0, steep_ny: 0.0 },
+        Layer { color: &color_mud, min_alpha: 0.02, y_lift: 0.03, steep_ny: 0.0 },
+        Layer { color: &color_rock, min_alpha: 0.02, y_lift: 0.04, steep_ny: 0.8 },
+    ]);
+    let mut it = m.into_iter();
+    [it.next().unwrap(), it.next().unwrap(), it.next().unwrap()]
+}
+/// Far ridge ring: coarse heightfield out to +-1300 m with the fine terrain's square cut out; haze baked into colours.
+fn build_far() -> [Mesh; 2] {
+    let mut cfg = Heightfield::new(-1300.0, -1300.0, 2600.0, 325);
+    cfg.hole = Some((-SIZE / 2.0, SIZE / 2.0, -SIZE / 2.0, SIZE / 2.0));
+    cfg.skirt = 8.0;
+    let m = tr::build_layers(&cfg, &height, &[
+        Layer { color: &color_base, min_alpha: -1.0, y_lift: 0.0, steep_ny: 0.0 },
+        Layer { color: &color_rock, min_alpha: 0.03, y_lift: 0.25, steep_ny: 0.8 },
+    ]);
+    let mut it = m.into_iter();
+    [it.next().unwrap(), it.next().unwrap()]
+}
+
+/// Oasis water sheet: flat grid whose vertex colour/alpha is the shallow-to-deep gradient from the real basin depth.
+fn build_water() -> Mesh {
+    let (half, n) = (30.0f32, 56usize);
+    let (mut pos, mut nor, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
+    for iz in 0..=n {
+        for ix in 0..=n {
+            let (x, z) = (POOL.x - half + ix as f32 / n as f32 * half * 2.0, POOL.y - half + iz as f32 / n as f32 * half * 2.0);
+            let depth = WATER_Y - height(x, z);
+            pos.push([x, WATER_Y, z]);
+            nor.push([0.0, 1.0, 0.0]);
             uv.push([x, z]);
-            let (c, pm) = terrain_color(x, z, h, nv.y);
-            if playa {
-                col.push([0.5, 0.6, 0.8, (pm * 1.1).clamp(0.0, 1.0)]);
-            } else {
-                col.push([c.x, c.y, c.z, 1.0]);
-            }
+            col.push(tr::water_gradient(depth, 1.15));
         }
     }
-    let mut idx = Vec::with_capacity(GRID * GRID * 6);
-    for iz in 0..GRID {
-        for ix in 0..GRID {
-            let a = (iz * n + ix) as u32;
-            let b = a + 1;
-            let c = a + n as u32;
-            let d = c + 1;
+    for iz in 0..n {
+        for ix in 0..n {
+            let a = (iz * (n + 1) + ix) as u32;
+            let (b, c, d) = (a + 1, a + n as u32 + 1, a + n as u32 + 2);
             idx.extend_from_slice(&[a, c, b, b, c, d]);
         }
     }
@@ -194,6 +357,18 @@ fn build_terrain(playa: bool) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
         .with_inserted_indices(Indices::U32(idx))
+}
+
+#[derive(Component)]
+struct WaterSurface(Handle<StandardMaterial>);
+fn scroll_water(time: Res<Time>, q: Query<&WaterSurface>, mut mats: ResMut<Assets<StandardMaterial>>) {
+    let t = time.elapsed_secs();
+    for w in &q {
+        if let Some(mut m) = mats.get_mut(&w.0) {
+            // two slow drifting scales folded into one transform: gentle ripples, no refraction
+            m.uv_transform = bevy::math::Affine2::from_scale_angle_translation(Vec2::splat(0.22), 0.4, Vec2::new(t * 0.012, t * 0.007));
+        }
+    }
 }
 
 fn sky_dome() -> Mesh {
@@ -254,16 +429,24 @@ struct B<'a, 'w, 's> {
     c: &'a mut Commands<'w, 's>,
     meshes: &'a mut Assets<Mesh>,
     spec: &'a mut LevelSpec,
+    skirt: Handle<Mesh>,
+    skirt_mat: Handle<StandardMaterial>,
+    drift: Handle<Mesh>,
+    drift_mat: Handle<StandardMaterial>,
+    n_skirt: usize,
+    n_drift: usize,
 }
 impl B<'_, '_, '_> {
     /// Spawn a prop; `solid` adds a Solid AABB (rotation-aware bound). Position is the base-centre.
     fn prop(&mut self, kind: Kind, mat: &Handle<StandardMaterial>, base: Vec3, size: Vec3, yaw: f32, solid: bool) -> Entity {
         let mesh = match kind {
             Kind::Box => self.meshes.add(crate::render::mats::metric_cuboid(size)),
-            Kind::Rock => self.meshes.add(rock_mesh((base.x * 13.0 + base.z * 7.0) as u32, size)),
+            // half-buried: the whole sculpt sits ~20% of its height into the ground
+            Kind::Rock => self.meshes.add(rock_mesh((base.x * 13.0 + base.z * 7.0) as u32, size).translated_by(Vec3::Y * -0.2 * size.y)),
             Kind::Cyl => self.meshes.add(Cylinder::new(size.x * 0.5, size.y)),
         };
-        let y = base.y + height(base.x, base.z).max(0.0) * 0.0 + size.y * 0.5;
+        let gh = height(base.x, base.z);
+        let y = base.y + gh + size.y * 0.5;
         let pos = Vec3::new(base.x, y, base.z);
         let mut e = self.c.spawn((
             Mesh3d(mesh),
@@ -271,12 +454,43 @@ impl B<'_, '_, '_> {
             Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
             LevelEntity,
         ));
+        let id = e.id();
+        if matches!(kind, Kind::Rock) && size.max_element() > 2.0 && self.n_skirt < 70 {
+            // dirt skirt + contact shadow ring melting the rock into the ground
+            self.n_skirt += 1;
+            let r = (size.x.max(size.z) * 0.5).min(9.0);
+            self.c.spawn((
+                Mesh3d(self.skirt.clone()),
+                MeshMaterial3d(self.skirt_mat.clone()),
+                Transform::from_xyz(base.x, gh + 0.01, base.z).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::new(r * 1.15, 1.0 + r * 0.05, r * 1.0)),
+                bevy::light::NotShadowCaster,
+                LevelEntity,
+            ));
+        }
+        let mut e = self.c.entity(id);
         if solid {
             let (s, c) = (yaw.sin().abs(), yaw.cos().abs());
             let half = Vec3::new((size.x * c + size.z * s) * 0.5, size.y * 0.5, (size.x * s + size.z * c) * 0.5);
             e.insert(Solid { half });
         }
-        e.id()
+        id
+    }
+
+    /// Wind-blown sand heaped against the upwind side of an obstacle at `pos` (radius `r` from its centre).
+    fn drift_at(&mut self, pos: Vec3, r: f32, scale: Vec3) {
+        if self.n_drift >= 60 { return; }
+        self.n_drift += 1;
+        let wd = WIND.normalize();
+        let yaw = (-wd.y).atan2(wd.x);
+        let o = pos - Vec3::new(wd.x, 0.0, wd.y) * r;
+        let gh = height(o.x, o.z) - 0.04;
+        self.c.spawn((
+            Mesh3d(self.drift.clone()),
+            MeshMaterial3d(self.drift_mat.clone()),
+            Transform::from_xyz(o.x, gh, o.z).with_rotation(Quat::from_rotation_y(yaw)).with_scale(scale),
+            bevy::light::NotShadowCaster,
+            LevelEntity,
+        ));
     }
 }
 
@@ -356,6 +570,8 @@ impl B<'_, '_, '_> {
     /// Wrecked car (shared prop), some tilted / missing a wheel.
     fn car(&mut self, m: &Mats, body: &Handle<StandardMaterial>, pos: Vec3, yaw: f32, i: usize) {
         let pm = crate::render::props::PropMats { glass: m.bars.clone(), tyre: m.tyre.clone(), trim: m.bars.clone(), lamp: m.sign.clone() };
+        let pos = Vec3::new(pos.x, height(pos.x, pos.z) - 0.03, pos.z);
+        self.drift_at(pos, 1.9, Vec3::new(1.0, 1.0, 1.0));
         crate::render::props::car(self.c, self.meshes, &pm, body, pos, yaw, if i % 3 == 0 { 0.06 } else { 0.0 }, i % 3, i % 4 == 1);
     }
 
@@ -372,6 +588,7 @@ impl B<'_, '_, '_> {
     }
 
     fn tree(&mut self, mat: &Handle<StandardMaterial>, base: Vec3, h: f32, yaw: f32, rng: &mut Rng) {
+        let base = Vec3::new(base.x, height(base.x, base.z) - 0.1, base.z);
         let root = self.c.spawn((Transform::from_translation(base).with_rotation(Quat::from_rotation_y(yaw)), Visibility::default(), LevelEntity)).id();
         self.branch(root, mat, Vec3::ZERO, Vec3::new(0.04, 1.0, 0.02).normalize(), h * 0.6, 0.22, 0, rng);
         for k in 0..4 {
@@ -399,9 +616,9 @@ fn dust_texture() -> Image {
             let f = |u: f32| fbm(u * 8.0, v * 5.0 + 3.0) * 0.6 + fbm(u * 24.0 + 7.0, v * 14.0) * 0.4;
             let n = f(u) * (1.0 - u) + f(u - 1.0) * u; // crossfade with the wrapped sample so the texture tiles
             let vert = sstep(0.0, 0.18, v) * (1.0 - sstep(0.55, 1.0, v));
-            let a = (sstep(0.3, 0.75, n) * vert).clamp(0.0, 1.0);
-            let shade = 0.75 + 0.5 * (1.0 - v);
-            d.extend_from_slice(&[(255.0 * 0.76 * shade).min(255.0) as u8, (255.0 * 0.69 * shade) as u8, (255.0 * 0.6 * shade) as u8, (a * 215.0) as u8]);
+            let a = (sstep(0.15, 0.95, n) * vert).clamp(0.0, 1.0);
+            let shade = 1.0 + 0.5 * (1.0 - v);
+            d.extend_from_slice(&[(255.0 * 0.76 * shade).min(255.0) as u8, (255.0 * 0.69 * shade) as u8, (255.0 * 0.6 * shade) as u8, (a * 75.0) as u8]);
         }
     }
     let mut img = Image::new(
@@ -474,16 +691,27 @@ fn build_desert(
     let mut rng = Rng(0xC0FFEE_u64);
     let a = &*assets;
 
-    // Ground: sand with vertex-colour dirt/rock variation, a cracked highway, and a far plane to the horizon.
+    // Ground: base splat mesh (sand/gravel/mud/rock vertex blend) + playa and rock texture overlays (alpha = weight),
+    // a far ridge ring with baked haze, a ragged-edged highway, and an oasis. Meshes/materials are shared.
     let ground = materials.add(StandardMaterial { reflectance: 0.2, ..pbr(a, &["sand_gravel", "sand_dune"], Color::srgb(0.76, 0.8, 0.9), 1.0, 0.0, 1.0 / 2.5) });
-    commands.spawn((Mesh3d(meshes.add(build_terrain(false))), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
-    let playa_mat = {
-        let mut g = pbr(a, &["mud_cracked", "cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 4.5);
-        g.alpha_mode = AlphaMode::Blend;
-        g.reflectance = 0.15;
-        materials.add(g)
-    };
-    commands.spawn((Mesh3d(meshes.add(build_terrain(true))), MeshMaterial3d(playa_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
+    let blend = |mut g: StandardMaterial, refl: f32| { g.alpha_mode = AlphaMode::Blend; g.reflectance = refl; g };
+    let playa_mat = materials.add(blend(pbr(a, &["mud_cracked", "cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 4.5), 0.15));
+    let rock_ov = materials.add(blend(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.95, 0.9, 0.86), 1.0, 0.0, 1.0 / 5.0), 0.15));
+    let [t_base, t_mud, t_rock] = build_terrain();
+    commands.spawn((Mesh3d(meshes.add(t_base)), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
+    commands.spawn((Mesh3d(meshes.add(t_mud)), MeshMaterial3d(playa_mat), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
+    commands.spawn((Mesh3d(meshes.add(t_rock)), MeshMaterial3d(rock_ov), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
+    {
+        let far_ground = {
+            let mut g = materials.get(&ground).cloned().unwrap_or_default();
+            g.uv_transform = bevy::math::Affine2::from_scale(Vec2::splat(1.0 / 14.0));
+            materials.add(g)
+        };
+        let far_rock = materials.add(blend(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.95, 0.9, 0.86), 1.0, 0.0, 1.0 / 18.0), 0.15));
+        let [f_base, f_rock] = build_far();
+        commands.spawn((Mesh3d(meshes.add(f_base)), MeshMaterial3d(far_ground), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
+        commands.spawn((Mesh3d(meshes.add(f_rock)), MeshMaterial3d(far_rock), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
+    }
     let far_mat = {
         let mut g = materials.get(&ground).cloned().unwrap_or_default();
         g.base_color = Color::srgb(0.7, 0.67, 0.63);
@@ -493,12 +721,30 @@ fn build_desert(
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(6000.0, 6000.0))),
         MeshMaterial3d(far_mat),
-        Transform::from_xyz(0.0, -0.35, 0.0),
+        Transform::from_xyz(0.0, -2.5, 0.0),
         bevy::light::NotShadowCaster,
         LevelEntity,
     ));
-    let road_mat = materials.add(StandardMaterial { reflectance: 0.12, ..pbr(a, &["asphalt_cracked"], Color::srgb(0.42, 0.41, 0.4), 1.0, 0.0, 1.0) });
+    let road_mat = materials.add(blend(StandardMaterial { reflectance: 0.12, ..pbr(a, &["asphalt_cracked"], Color::srgb(0.42, 0.41, 0.4), 1.0, 0.0, 1.0) }, 0.12));
     commands.spawn((Mesh3d(meshes.add(build_road())), MeshMaterial3d(road_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
+    // oasis water: alpha-blended sheet, scrolling normal map for ripples, subtle specular, no refraction
+    {
+        let nm = images.add(tr::water_normal_image(256, 5));
+        let wm = materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.08,
+            reflectance: 0.22,
+            specular_tint: Color::srgb(0.75, 0.88, 1.0),
+            normal_map_texture: Some(nm),
+            ..default()
+        });
+        commands.spawn((Mesh3d(meshes.add(build_water())), MeshMaterial3d(wm.clone()), Transform::default(), bevy::light::NotShadowCaster, WaterSurface(wm), LevelEntity));
+    }
+    let skirt_mat = materials.add(StandardMaterial { base_color: Color::srgb(0.85, 0.82, 0.78), perceptual_roughness: 1.0, reflectance: 0.1, alpha_mode: AlphaMode::Blend, ..default() });
+    let drift_mat = materials.add(blend(StandardMaterial { reflectance: 0.2, ..pbr(a, &["sand_gravel", "sand_dune"], Color::srgb(0.78, 0.8, 0.86), 1.0, 0.0, 1.0 / 2.5) }, 0.2));
+    let skirt_mesh = meshes.add(tr::contact_skirt(40, 3));
+    let drift_mesh = meshes.add(tr::drift_mesh(6.0, 4.6, 1.0, 9));
 
     let m = Mats {
         rust: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.85, 0.72, 0.65), 0.6, 0.4, 0.4)),
@@ -535,7 +781,7 @@ fn build_desert(
     // ---- lighting: sun + sky come from the HDRI (render/sky.rs); the sun direction is derived from it ----
     let sun_dir = Vec3::new(-0.6, -0.3, -0.55).normalize();
     commands.spawn((
-        DirectionalLight { illuminance: 60_000.0, shadow_maps_enabled: true, ..default() },
+        DirectionalLight { illuminance: 60_000.0, shadow_maps_enabled: true, shadow_depth_bias: 0.07, shadow_normal_bias: 2.8, ..default() },
         Transform::default().looking_to(sun_dir, Vec3::Y),
         VolumetricLight,
         LevelEntity,
@@ -543,7 +789,7 @@ fn build_desert(
     // dust haze
     commands.spawn((
         FogVolume { fog_color: Color::srgb(0.85, 0.76, 0.66), density_factor: 0.0035, scattering: 0.6, absorption: 0.04, ..default() },
-        Transform::from_scale(Vec3::new(420.0, 30.0, 420.0)).with_translation(Vec3::Y * 12.0),
+        Transform::from_scale(Vec3::new(900.0, 18.0, 900.0)).with_translation(Vec3::Y * 6.0),
         LevelEntity,
     ));
 
@@ -559,7 +805,7 @@ fn build_desert(
         fog_enabled: false,
         ..default()
     });
-    for (r, hgt, a0, a1) in [(560.0f32, 230.0f32, 3.7f32, 4.5f32), (470.0, 150.0, 3.55, 4.35)] {
+    for (r, hgt, a0, a1) in [(560.0f32, 150.0f32, 3.7f32, 4.5f32), (470.0, 90.0, 3.55, 4.35)] {
         commands.spawn((Mesh3d(meshes.add(dust_wall_mesh(r, hgt, a0, a1))), MeshMaterial3d(dust_mat.clone()), Transform::from_xyz(0.0, 0.0, -50.0), bevy::light::NotShadowCaster, LevelEntity));
     }
     let beam_mat = materials.add(StandardMaterial { base_color: Color::WHITE, alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, fog_enabled: false, ..default() });
@@ -571,7 +817,7 @@ fn build_desert(
     });
     let vent_rock = materials.add(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.35, 0.3, 0.28), 1.0, 0.0, 0.1));
     for (i, (vx, vz, sc)) in [(260.0f32, -250.0f32, 1.0f32), (330.0, -120.0, 1.4), (-300.0, -330.0, 1.2), (170.0, -390.0, 1.8), (-380.0, -180.0, 0.9)].iter().enumerate() {
-        let base = Vec3::new(*vx, height(*vx, *vz).max(0.0), *vz);
+        let base = Vec3::new(*vx, vent_levels()[i], *vz);
         commands.spawn((Mesh3d(meshes.add(Annulus::new(7.0 * sc, 12.0 * sc))), MeshMaterial3d(vent_rock.clone()), Transform::from_translation(base + Vec3::Y * 0.4).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
         commands.spawn((Mesh3d(meshes.add(Circle::new(7.5 * sc))), MeshMaterial3d(vent_glow.clone()), Transform::from_translation(base + Vec3::Y * 0.5).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
         let bh = 150.0 * sc;
@@ -580,7 +826,7 @@ fn build_desert(
     }
 
     let mut spec = LevelSpec { player_spawn: Vec3::new(0.0, 0.1, 55.0), jesse_pos: JESSE, boss_pos: None, half_extent: 190.0, ..default() };
-    let mut b = B { c: &mut commands, meshes: &mut meshes, spec: &mut spec };
+    let mut b = B { c: &mut commands, meshes: &mut meshes, spec: &mut spec, skirt: skirt_mesh, skirt_mat, drift: drift_mesh, drift_mat, n_skirt: 0, n_drift: 0 };
 
     // ---- giant cheese crater (far end) ----
     let rim_h = 1.2;
@@ -613,6 +859,47 @@ fn build_desert(
     }
     b.prop(Kind::Cyl, &m.bars, JESSE + Vec3::new(0.0, 3.0, 0.0), Vec3::new(4.6, 0.12, 4.6), 0.0, false);
 
+    // ---- oasis shore: reed clumps on the waterline, rocks, drift wedges against the road and ruins ----
+    {
+        let reed_meshes: Vec<Handle<Mesh>> = (0..3).map(|i| b.meshes.add(tr::reed_clump(26, 70 + i))).collect();
+        let reed_mat = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.85, cull_mode: None, double_sided: true, ..default() });
+        let mut placed = 0;
+        for i in 0..90 {
+            if placed >= 42 { break; }
+            let ang = rng.range(0.0, TAU);
+            let dir = Vec2::new(ang.cos(), ang.sin());
+            // walk outward to the waterline, then jitter slightly into the wet margin
+            let mut r = 6.0;
+            while r < 30.0 && height(POOL.x + dir.x * r, POOL.y + dir.y * r) < WATER_Y + 0.02 { r += 0.4; }
+            r += rng.range(-0.8, 1.6);
+            let (x, z) = (POOL.x + dir.x * r, POOL.y + dir.y * r);
+            if r >= 30.0 || (i % 5 == 0 && rng.next() < 0.5) { continue; }
+            let sc = rng.range(0.7, 1.4);
+            b.c.spawn((
+                Mesh3d(reed_meshes[i % 3].clone()),
+                MeshMaterial3d(reed_mat.clone()),
+                Transform::from_xyz(x, height(x, z) - 0.05, z).with_rotation(Quat::from_rotation_y(rng.range(0.0, TAU))).with_scale(Vec3::new(sc, sc * rng.range(0.8, 1.3), sc)),
+                LevelEntity,
+            ));
+            placed += 1;
+        }
+        for _ in 0..10 {
+            let ang = rng.range(0.0, TAU);
+            let dir = Vec2::new(ang.cos(), ang.sin());
+            let mut r = 6.0;
+            while r < 30.0 && height(POOL.x + dir.x * r, POOL.y + dir.y * r) < WATER_Y + 0.05 { r += 0.4; }
+            let s = rng.range(1.4, 3.2);
+            b.prop(Kind::Rock, &m.rock, Vec3::new(POOL.x + dir.x * (r + 1.0), 0.0, POOL.y + dir.y * (r + 1.0)), Vec3::new(s * 1.5, s, s * 1.2), rng.range(0.0, PI), false);
+        }
+        // sand drifts creeping over the road edges
+        for i in 0..9 {
+            let z = 60.0 - i as f32 * 21.0 + rng.range(-5.0, 5.0);
+            let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+            let x = road_x(z) + side * rng.range(4.6, 5.6);
+            b.drift_at(Vec3::new(x, 0.0, z), 0.0, Vec3::new(rng.range(0.9, 1.4), rng.range(0.5, 0.8), rng.range(0.9, 1.5)));
+        }
+    }
+
     // ---- gas station ruin (-45, -60) ----
     let gs = Vec3::new(-45.0, 0.0, -60.0);
     b.prop(Kind::Box, &m.concrete, gs + Vec3::new(0.0, 0.0, -6.0), Vec3::new(14.0, 3.4, 0.5), 0.0, true);
@@ -639,6 +926,8 @@ fn build_desert(
     b.prop(Kind::Box, &m.bars, bus + Vec3::Y * 1.5, Vec3::new(2.64, 0.7, 10.2), 0.5, false);
     b.prop(Kind::Box, &m.rust, bus + Vec3::new(0.0, 2.8, 0.0), Vec3::new(2.5, 0.2, 10.8), 0.5, false);
 
+    b.drift_at(bus, 6.5, Vec3::new(1.5, 1.1, 2.0));
+    b.drift_at(gs + Vec3::new(0.0, 0.0, -2.0), 8.0, Vec3::new(1.8, 1.3, 2.6));
     // wrecked cars
     let car_pts = [(-20.0, 30.0), (22.0, 18.0), (-60.0, -15.0), (10.0, -40.0), (-35.0, -110.0), (55.0, -140.0), (-80.0, -90.0), (70.0, 45.0), (road_x(10.0) + 7.0, 10.0), (road_x(-60.0) - 6.0, -60.0), (road_x(-100.0) + 2.5, -100.0)];
     for (i, (x, z)) in car_pts.iter().enumerate() {
@@ -857,5 +1146,40 @@ fn pulse_glow(time: Res<Time>, mut q: Query<(&mut PointLight, &GlowPulse)>) {
     let t = time.elapsed_secs();
     for (mut l, g) in &mut q {
         l.intensity = g.base * (0.85 + 0.15 * (t * 2.0 + g.phase).sin());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn oasis_basin_holds_water_and_arena_is_flat() {
+        let c = height(POOL.x, POOL.y);
+        assert!(c < WATER_Y - 0.5, "pool centre {c}");
+        assert!(height(POOL.x + 40.0, POOL.y) > WATER_Y + 0.3, "dry land beyond the pool");
+        // walkable box stays near flat (ripple, berm and playa pan only)
+        let mut worst = 0.0f32;
+        for i in 0..60 {
+            for j in 0..60 {
+                let (x, z) = (-94.0 + i as f32 * 3.2, -178.0 + j as f32 * 4.3);
+                worst = worst.max(height(x, z).abs());
+            }
+        }
+        assert!(worst < 0.45, "arena relief {worst}");
+        assert!(height(0.0, 55.0).abs() < 0.4 && height(0.0, -150.0).abs() < 0.4);
+    }
+    #[test]
+    fn water_sheet_has_visible_alpha() {
+        let m = build_water();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x4(c)) = m.attribute(Mesh::ATTRIBUTE_COLOR) else { panic!() };
+        let opaque = c.iter().filter(|v| v[3] > 0.3).count();
+        assert!(opaque > 300, "only {opaque} visible water vertices");
+    }
+    #[test]
+    fn far_ridges_reach_height_and_fade_out() {
+        let mut mx = 0.0f32;
+        for i in 0..80 { mx = mx.max(height(-1100.0 + i as f32 * 27.0, -700.0)); }
+        assert!(mx > 25.0, "ridges {mx}");
+        assert!(height(1299.0, 1299.0) < 1.0);
     }
 }
