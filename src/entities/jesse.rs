@@ -153,11 +153,13 @@ fn rescue(
     cage: Query<Entity, Or<(With<CageBlock>, With<JesseCageGlow>)>>,
     children: Query<&Children>, mut players: Query<&mut AnimationPlayer>,
     mut rescued: MessageWriter<JesseRescued>, mut done: MessageWriter<LevelComplete>, mut sfx: MessageWriter<PlaySfx>,
+    mut prompt: ResMut<crate::ui::InteractPrompt>,
 ) {
     let Ok((je, jtf, anim)) = jesse.single() else { return };
     let dt = time.delta_secs();
 
     if state.freed {
+        if prompt.0.is_some() { prompt.0 = None; }
         if !state.completed && spec.boss_pos.is_none() {
             state.outro_timer += dt;
             if state.outro_timer >= OUTRO_DELAY {
@@ -171,6 +173,10 @@ fn rescue(
     let Ok(ptf) = player.single() else { return };
     let dist = ptf.translation.distance(jtf.translation);
     let ok = can_interact(dist, !boss.is_empty(), false);
+    let want = if dist > INTERACT_RANGE { None }
+        else if !boss.is_empty() { Some("Defeat Perring Parkway Pete first".to_string()) }
+        else { Some("Hold E to free Jesse".to_string()) };
+    if prompt.0 != want { prompt.0 = want; }
     state.hold = hold_progress(state.hold, dt, keys.pressed(KeyCode::KeyE), ok);
     if state.hold < HOLD_TIME { return; }
 

@@ -580,7 +580,7 @@ fn weapon(
     let solid_t = best_t;
     for (e, g, boss, enemy) in hostiles.iter() {
         let (up, r) = if boss.is_some() {
-            (1.4, 1.7)
+            (2.2, 2.4)
         } else {
             match enemy.map(|e| e.kind) {
                 Some(EnemyKind::RatBrute) => (0.7, 1.0),
