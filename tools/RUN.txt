@@ -1,0 +1,6 @@
+Cheesemageddon v@VER@ (Linux x86_64, pre-release)
+Run from THIS folder (assets/ must be next to your working directory):
+  ./cheesemageddon                 # menu: 1-5 level, Enter start
+  ./cheesemageddon --level volcano   # Mouldor: Mount Cheddoom (levels: bunker, desert, city, datacenter, volcano)
+Do NOT use --rt: Solari ray tracing is experimental and currently renders incorrectly.
+Needs Vulkan drivers and ALSA/udev/X11 or Wayland libs. Tested on Linux/AMD only; Windows and NVIDIA are untested (build from source on Windows).
