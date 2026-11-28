@@ -5,11 +5,11 @@ use bevy::prelude::*;
 pub enum AppState { #[default] Boot, Menu, Playing, Paused, Won, Lost }
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum LevelId { #[default] Desert, Bunker, City }
+pub enum LevelId { #[default] Desert, Bunker, Datacenter, City }
 impl LevelId {
-    pub const ALL: [LevelId; 3] = [LevelId::Desert, LevelId::Bunker, LevelId::City];
-    pub fn next(self) -> Option<LevelId> { match self { LevelId::Desert => Some(LevelId::Bunker), LevelId::Bunker => Some(LevelId::City), LevelId::City => None } }
-    pub fn title(self) -> &'static str { match self { LevelId::Desert => "The Glowing Wastes", LevelId::Bunker => "Vault 11-Brie", LevelId::City => "Downtown Cheddar City" } }
+    pub const ALL: [LevelId; 4] = [LevelId::Desert, LevelId::Bunker, LevelId::Datacenter, LevelId::City];
+    pub fn next(self) -> Option<LevelId> { match self { LevelId::Desert => Some(LevelId::Bunker), LevelId::Bunker => Some(LevelId::Datacenter), LevelId::Datacenter => Some(LevelId::City), LevelId::City => None } }
+    pub fn title(self) -> &'static str { match self { LevelId::Desert => "The Glowing Wastes", LevelId::Bunker => "Vault 11-Brie", LevelId::Datacenter => "Gouda-Mind Datacenter", LevelId::City => "Downtown Cheddar City" } }
 }
 
 /// Marker: despawned when a level is torn down.

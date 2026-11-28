@@ -56,7 +56,7 @@ fn spawn_hud(mut commands: Commands, existing: Query<(), With<Hud>>, level: Res<
     // interaction prompt
     commands.spawn((root(Node { left: percent(50), top: percent(62), margin: UiRect::left(px(-200)), width: px(400), justify_content: JustifyContent::Center, ..default() }), children![(text("", 28.0, YELLOW), PromptText)]));
     // boss bar
-    commands.spawn((root(Node { left: percent(25), top: px(18), width: percent(50), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, display: Display::None, ..default() }), BossRoot, children![
+    commands.spawn((root(Node { left: percent(25), top: px(96), width: percent(50), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, display: Display::None, ..default() }), BossRoot, children![
         text("PERRING PARKWAY PETE", 20.0, Color::srgb(1.0, 0.3, 0.2)),
         (Node { width: percent(100), height: px(18), border: UiRect::all(px(3)), ..default() }, BorderColor::all(YELLOW), BackgroundColor(BLACK),
             children![(Node { width: percent(100), height: percent(100), ..default() }, BackgroundColor(Color::srgb(0.8, 0.1, 0.1)), BossFill)]),
@@ -68,7 +68,6 @@ fn spawn_hud(mut commands: Commands, existing: Query<(), With<Hud>>, level: Res<
     commands.spawn((Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), justify_content: JustifyContent::Center, align_items: AlignItems::Center, flex_direction: FlexDirection::Column, row_gap: px(10), ..default() },
         Hud, GlobalZIndex(20), TitleCard(0.0), children![
             text(level.title(), 64.0, YELLOW),
-            text(objective(*level), 24.0, Color::WHITE),
         ]));
 }
 
@@ -76,6 +75,7 @@ fn objective(l: LevelId) -> &'static str {
     match l {
         LevelId::Desert => "Objective: cross the Glowing Wastes and find Jesse the Grey",
         LevelId::Bunker => "Objective: fight through Vault 11-Brie and free Jesse",
+        LevelId::Datacenter => "Objective: shut down the rogue Gouda-Mind AI and free Jesse",
         LevelId::City => "Objective: defeat Perring Parkway Pete and free Jesse",
     }
 }

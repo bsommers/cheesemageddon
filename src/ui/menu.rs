@@ -61,7 +61,7 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
         text("Save Jesse the Grey", 32.0, Color::WHITE),
         (hazard_button("START"), observe(|_: On<Activate>, mut c: Commands, mut n: ResMut<NextState<AppState>>, l: Res<LevelId>| start_level(&mut c, &mut n, *l))),
         (hazard_button("QUIT"), observe(|_: On<Activate>, mut e: MessageWriter<AppExit>| { e.write(AppExit::Success); })),
-        text("Level select: [1] Glowing Wastes  [2] Vault 11-Brie  [3] Downtown Cheddar City", 20.0, Color::srgb(0.8, 0.8, 0.8)),
+        text("Level select: [1] Glowing Wastes  [2] Vault 11-Brie  [3] Gouda-Mind Datacenter  [4] Downtown Cheddar City", 20.0, Color::srgb(0.8, 0.8, 0.8)),
         text("Enter: Start    Q: Quit", 18.0, Color::srgb(0.6, 0.6, 0.6)),
     ]));
 }
@@ -73,7 +73,8 @@ fn spin_colby(time: Res<Time>, mut q: Query<&mut Transform, With<Colby>>) {
 fn menu_keys(k: Res<ButtonInput<KeyCode>>, mut commands: Commands, mut next: ResMut<NextState<AppState>>, level: Res<LevelId>, mut exit: MessageWriter<AppExit>) {
     let pick = if k.just_pressed(KeyCode::Digit1) { Some(LevelId::Desert) }
         else if k.just_pressed(KeyCode::Digit2) { Some(LevelId::Bunker) }
-        else if k.just_pressed(KeyCode::Digit3) { Some(LevelId::City) }
+        else if k.just_pressed(KeyCode::Digit3) { Some(LevelId::Datacenter) }
+        else if k.just_pressed(KeyCode::Digit4) { Some(LevelId::City) }
         else if k.just_pressed(KeyCode::Enter) { Some(*level) } else { None };
     if let Some(l) = pick { start_level(&mut commands, &mut next, l); }
     if k.just_pressed(KeyCode::KeyQ) { exit.write(AppExit::Success); }

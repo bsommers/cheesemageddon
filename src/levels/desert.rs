@@ -178,7 +178,7 @@ fn pbr(assets: &AssetServer, names: &[&str], tint: Color, rough: f32, metal: f32
         base_color: if textured { Color::WHITE.mix(&tint, 0.35) } else { tint },
         base_color_texture: color,
         normal_map_texture: try_tex(assets, names, "normal", true),
-        metallic_roughness_texture: try_tex(assets, names, "rough", true),
+        metallic_roughness_texture: None, // grayscale rough jpg would drive B=metallic (black PBR surfaces)
         perceptual_roughness: rough,
         metallic: metal,
         uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(uv_scale)),

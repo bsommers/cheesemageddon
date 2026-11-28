@@ -154,10 +154,10 @@ fn build_city(
     ));
 
     // ---- materials ----
-    let asphalt_img = images.add(noise_texture(&mut rng, [28, 28, 30], 14));
+    let _asphalt_img = images.add(noise_texture(&mut rng, [92, 90, 94], 16));
     let ground = mats.add(StandardMaterial {
-        base_color_texture: Some(asphalt_img),
-        uv_transform: Affine2::from_scale(Vec2::splat(120.0)),
+        base_color: Color::srgb(0.32, 0.31, 0.33), // untextured: default clamp sampler made the 120x-tiled texture collapse to an edge texel
+        base_color_texture: None,
         perceptual_roughness: 0.9,
         ..default()
     });
@@ -210,7 +210,7 @@ fn build_city(
 
     // ---- ground ----
     let ground_mesh = b.meshes.add(Plane3d::default().mesh().size(HALF * 4.0, HALF * 4.0));
-    b.commands.spawn((Mesh3d(ground_mesh), MeshMaterial3d(ground), Transform::default(), LevelEntity));
+    b.commands.spawn((Mesh3d(ground_mesh), MeshMaterial3d(ground), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
     // floor collider is the y=0 plane by contract; thin slab for safety
     b.commands.spawn((Transform::from_xyz(0.0, -1.0, 0.0), Solid { half: Vec3::new(HALF * 2.0, 1.0, HALF * 2.0) }, LevelEntity));
     // boundary walls

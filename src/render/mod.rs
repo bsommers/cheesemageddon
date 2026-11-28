@@ -23,6 +23,10 @@ use bevy::{
 
 use crate::core::*;
 
+pub mod mats;
+pub mod sky;
+mod shotcam;
+
 /// Opt-out marker: cameras with this (e.g. portrait/render-to-texture cams) get no post stack.
 #[derive(Component)]
 pub struct NoPostFx;
@@ -38,6 +42,21 @@ pub struct LookPreset {
     pub fog_color: Color,
     pub fog_density: f32,
     pub exposure: f32, // EV100
+    /// Equirect HDRI (relative to assets/) used for Skybox + image based lighting. None = flat ambient only.
+    pub sky_hdr: Option<&'static str>,
+    pub sky_yaw: f32,
+    pub sky_brightness: f32,
+    pub env_intensity: f32,
+    pub sky_clamp: f32,
+    /// Aim the directional light along the HDRI's sun.
+    pub sun_from_sky: bool,
+    /// Minimum sun elevation (sin) when taking the sun from the sky.
+    pub sun_min_elev: Option<f32>,
+    /// Ambient brightness used when an HDRI provides IBL.
+    pub ambient_brightness: f32,
+    pub saturation: f32,
+    pub contrast: f32,
+    pub temperature: f32,
 }
 
 impl Default for LookPreset {
@@ -45,41 +64,101 @@ impl Default for LookPreset {
 }
 
 impl LookPreset {
-    pub fn desert() -> Self {
+    fn neutral() -> Self {
         Self {
             sun_dir: Vec3::new(-0.5, -0.6, -0.4).normalize(),
-            sun_color: Color::srgb(1.0, 0.82, 0.58),
-            illuminance: 28_000.0,
+            sun_color: Color::WHITE,
+            illuminance: 10_000.0,
+            ambient: Color::WHITE,
+            fog_color: Color::srgb(0.5, 0.5, 0.5),
+            fog_density: 0.005,
+            exposure: 12.0,
+            sky_hdr: None,
+            sky_yaw: 0.0,
+            sky_brightness: 4000.0,
+            env_intensity: 4000.0,
+            sky_clamp: 400.0,
+            sun_from_sky: false,
+            sun_min_elev: None,
+            ambient_brightness: 30.0,
+            saturation: 1.05,
+            contrast: 1.0,
+            temperature: 0.0,
+        }
+    }
+    pub fn desert() -> Self {
+        Self {
+            sun_dir: Vec3::new(-0.5, -0.3, -0.7).normalize(),
+            sun_color: Color::srgb(1.0, 0.74, 0.48),
+            illuminance: 60_000.0,
             ambient: Color::srgb(0.75, 0.62, 0.45),
-            fog_color: Color::srgb(0.72, 0.6, 0.42),
-            fog_density: 0.012,
-            exposure: 12.5,
+            fog_color: Color::srgb(0.78, 0.55, 0.38),
+            fog_density: 0.0035,
+            exposure: 12.6,
+            sky_hdr: Some("textures/sky/wasteland_sunset.hdr"),
+            sky_yaw: 0.0,
+            sky_brightness: 4000.0,
+            env_intensity: 5000.0,
+            sun_from_sky: true,
+            sun_min_elev: Some(0.2),
+            ambient_brightness: 40.0,
+            saturation: 1.1,
+            contrast: 1.08,
+            temperature: 0.05,
+            ..Self::neutral()
         }
     }
     pub fn bunker() -> Self {
         Self {
             sun_dir: Vec3::new(0.2, -1.0, 0.1).normalize(),
             sun_color: Color::srgb(0.55, 0.9, 0.55),
-            illuminance: 600.0,
-            ambient: Color::srgb(0.25, 0.4, 0.3),
-            fog_color: Color::srgb(0.06, 0.1, 0.07),
-            fog_density: 0.035,
-            exposure: 8.0,
+            illuminance: 0.0,
+            ambient: Color::srgb(0.45, 0.55, 0.5),
+            fog_color: Color::srgb(0.03, 0.05, 0.04),
+            fog_density: 0.012,
+            exposure: 8.5,
+            sky_hdr: Some("textures/sky/dim_indoor.hdr"),
+            sky_brightness: 0.0,
+            env_intensity: 600.0,
+            ambient_brightness: 8.0,
+            saturation: 1.0,
+            contrast: 1.12,
+            ..Self::neutral()
+        }
+    }
+    pub fn datacenter() -> Self {
+        Self {
+            sun_dir: Vec3::new(0.0, -1.0, 0.1).normalize(),
+            sun_color: Color::srgb(0.6, 0.75, 1.0),
+            illuminance: 0.0,
+            ambient: Color::srgb(0.25, 0.3, 0.45),
+            fog_color: Color::srgb(0.05, 0.08, 0.14),
+            fog_density: 0.01,
+            exposure: 9.0,
+            ..Self::neutral()
         }
     }
     pub fn city() -> Self {
         Self {
-            sun_dir: Vec3::new(-0.3, -0.35, 0.6).normalize(),
-            sun_color: Color::srgb(0.95, 0.5, 0.35),
-            illuminance: 9_000.0,
-            ambient: Color::srgb(0.35, 0.3, 0.4),
-            fog_color: Color::srgb(0.3, 0.22, 0.25),
-            fog_density: 0.02,
-            exposure: 11.0,
+            sun_dir: Vec3::new(-0.3, -0.5, 0.6).normalize(),
+            sun_color: Color::srgb(1.0, 0.7, 0.5),
+            illuminance: 30_000.0,
+            ambient: Color::srgb(0.6, 0.55, 0.6),
+            fog_color: Color::srgb(0.5, 0.42, 0.42),
+            fog_density: 0.004,
+            exposure: 12.0,
+            sky_hdr: Some("textures/sky/overcast_city.hdr"),
+            sky_brightness: 4000.0,
+            env_intensity: 6000.0,
+            sun_from_sky: false,
+            ambient_brightness: 40.0,
+            saturation: 1.05,
+            contrast: 1.08,
+            ..Self::neutral()
         }
     }
     pub fn for_level(l: LevelId) -> Self {
-        match l { LevelId::Desert => Self::desert(), LevelId::Bunker => Self::bunker(), LevelId::City => Self::city() }
+        match l { LevelId::Desert => Self::desert(), LevelId::Bunker => Self::bunker(), LevelId::Datacenter => Self::datacenter(), LevelId::City => Self::city() }
     }
 }
 
@@ -109,17 +188,18 @@ impl Plugin for RenderPlugin {
             .init_resource::<LookPreset>()
             .insert_resource(GlobalAmbientLight::default())
             .insert_resource(ClearColor(Color::srgb(0.5, 0.5, 0.5)))
+            .add_plugins((sky::SkyPlugin, shotcam::ShotCamPlugin))
             .add_observer(attach_camera_stack)
             .add_systems(Startup, detect_rt)
             .add_systems(OnEnter(AppState::Playing), select_preset.before(SpawnSet::Level))
-            .add_systems(Update, (ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
+            .add_systems(Update, (unlit_no_shadow, ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
 
         if let Some(i) = args.iter().position(|a| a == "--shot") {
             let path = args.get(i + 1).cloned().unwrap_or_else(|| "out/render.png".into());
             app.insert_resource(ShotRequest {
                 path,
-                timer: Timer::from_seconds(3.0, TimerMode::Once),
-                wall: Timer::from_seconds(8.0, TimerMode::Once),
+                timer: Timer::from_seconds(if std::env::args().any(|a| a == "--shot-pos" || a == "--shot-target") { 7.0 } else { 4.5 }, TimerMode::Once),
+                wall: Timer::from_seconds(14.0, TimerMode::Once),
                 taken: false,
                 exit_timer: Timer::from_seconds(1.5, TimerMode::Once),
             })
@@ -157,28 +237,33 @@ fn attach_camera_stack(
         Bloom::NATURAL,
         Exposure { ev100: preset.exposure },
         ColorGrading {
-            global: bevy::render::view::ColorGradingGlobal { post_saturation: 1.05, ..default() },
+            global: bevy::render::view::ColorGradingGlobal { post_saturation: preset.saturation, temperature: preset.temperature, ..default() },
+            midtones: bevy::render::view::ColorGradingSection { contrast: preset.contrast, ..default() },
             ..default()
         },
         fog_for(&preset),
-        VolumetricFog { ambient_intensity: 0.0, ..default() },
-        MotionBlur { shutter_angle: 0.25, samples: 2 },
     ));
+    if !off("NOVOL") { e.insert(VolumetricFog { ambient_intensity: 0.0, ..default() }); }
+    if !off("NOMB") { e.insert(MotionBlur { shutter_angle: 0.25, samples: 2 }); }
+    if off("NOBLOOM") { e.remove::<Bloom>(); }
     if rt.enabled {
         e.insert((
             CameraMainTextureUsages::default().with(TextureUsages::STORAGE_BINDING),
             SolariLighting::default(),
         ));
     } else {
-        e.insert((
-            ScreenSpaceAmbientOcclusion {
+        if !off("NOSSAO") {
+            e.insert(ScreenSpaceAmbientOcclusion {
                 quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
                 ..default()
-            },
-            TemporalAntiAliasing::default(),
-        ));
+            });
+        }
+        if !off("NOTAA") { e.insert(TemporalAntiAliasing::default()); }
     }
 }
+
+/// Debug toggles: `CHEESE_NOVOL=1` etc. disable individual post effects.
+fn off(name: &str) -> bool { std::env::var_os(format!("CHEESE_{name}")).is_some() }
 
 fn fog_for(p: &LookPreset) -> DistanceFog {
     DistanceFog {
@@ -220,12 +305,13 @@ fn apply_look(
     for (e, mut l, mut t, vol) in &mut suns {
         l.color = preset.sun_color;
         l.illuminance = preset.illuminance;
-        l.shadow_maps_enabled = !rt.enabled; // Solari replaces shadow maps
+        l.shadow_maps_enabled = !rt.enabled && std::env::var_os("CHEESE_NOSHADOW").is_none(); // Solari replaces shadow maps
         *t = Transform::from_translation(t.translation).looking_to(preset.sun_dir, Vec3::Y);
-        if !vol { commands.entity(e).insert(VolumetricLight); }
+        commands.entity(e).insert(bevy::light::CascadeShadowConfigBuilder { num_cascades: 4, minimum_distance: 0.1, maximum_distance: 140.0, first_cascade_far_bound: 6.0, overlap_proportion: 0.2 }.build());
+        if !vol && !off("NOVOL") { commands.entity(e).insert(VolumetricLight); }
     }
     ambient.color = preset.ambient;
-    ambient.brightness = if rt.enabled { 0.0 } else { 120.0 };
+    ambient.brightness = if rt.enabled { 0.0 } else if preset.sky_hdr.is_some() && std::env::var_os("CHEESE_AMB").is_none() { preset.ambient_brightness } else { std::env::var("CHEESE_AMB").ok().and_then(|v| v.parse().ok()).unwrap_or((preset.illuminance * 0.03).clamp(120.0, 300.0)) };
     clear.0 = preset.fog_color;
     for (mut fog, mut exp) in &mut cams {
         *fog = fog_for(&preset);
@@ -290,5 +376,21 @@ fn shot_system(
         }
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(req.path.clone()));
         req.taken = true;
+    }
+}
+
+/// Unlit meshes (sky dome, sun disc, skyline, muzzle flashes) must not cast shadows: the enclosing
+/// sky dome otherwise blocks the sun and leaves the whole level in shadow.
+fn unlit_no_shadow(
+    mut commands: Commands,
+    mats: Res<Assets<StandardMaterial>>,
+    q: Query<(Entity, &MeshMaterial3d<StandardMaterial>, &Transform), Without<bevy::light::NotShadowCaster>>,
+) {
+    let h: f32 = std::env::var("CHEESE_BISECT").ok().and_then(|v| v.parse().ok()).unwrap_or(1e9);
+    for (e, m, t) in &q {
+        if t.translation.y > h { commands.entity(e).insert(bevy::light::NotShadowCaster); continue; }
+        if mats.get(&m.0).is_some_and(|m| m.unlit || !matches!(m.alpha_mode, AlphaMode::Opaque)) {
+            commands.entity(e).insert(bevy::light::NotShadowCaster);
+        }
     }
 }

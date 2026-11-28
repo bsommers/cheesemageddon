@@ -62,10 +62,10 @@ def vnoise(x, y, z, f):
 
 def fur(co, white=None, stripes=1.0):
     x, y, z = co
-    t = math.sin(y * 62 + math.sin(z * 26 + x * 11) * 1.7 + 0.6 * math.sin(y * 19))
+    t = math.sin(y * 70 + math.sin(z * 26 + x * 11) * 1.7 + 0.6 * math.sin(y * 19))
     s = sstep(t, 0.30, 0.80) * stripes
-    s *= sstep(z, 0.19, 0.30)  # fade towards belly
-    c = mix(ORANGE, ORANGE_D, s * 0.9)
+    s *= sstep(z, 0.17, 0.26)  # fade towards belly
+    c = mix(ORANGE, ORANGE_D, s * 1.0)
     c = mix(c, ORANGE_L, (vnoise(x, y, z, 55) - 0.5) * 0.5 + 0.12)
     n = (hash3(round(x * 400), round(y * 400), round(z * 400)) - 0.5) * 0.16
     c = tuple(max(0.0, v * (1 + n)) for v in c)
@@ -213,8 +213,8 @@ def define_bones():
     B('Braid1', (0.05, -0.17, 0.36), (0.06, -0.145, 0.30), 'Neck')
     B('Braid2', (0.06, -0.145, 0.30), (0.065, -0.125, 0.245), 'Braid1')
     B('Braid3', (0.065, -0.125, 0.245), (0.065, -0.115, 0.185), 'Braid2')
-    B('Bow', (0.16, 0.0, 0.33), (0.16, 0.0, 0.37), 'Spine3')
-    B('String', (0.185, 0.0, 0.33), (0.185, 0.0, 0.37), 'Bow')
+    B('Bow', (0.16, 0.05, 0.30), (0.16, 0.05, 0.34), 'Spine3')
+    B('String', (0.185, 0.05, 0.30), (0.185, 0.05, 0.34), 'Bow')
 
 
 def build_armature():
@@ -427,11 +427,11 @@ def make_body():
         x = s * 0.075
         leg(f'F{n}', f'Front{n}_Upper', f'Front{n}_Lower',
             [(x, -0.06, 0.29), (x, -0.055, 0.21), (x, -0.048, 0.14), (x, -0.06, 0.07), (x, -0.07, 0.04)],
-            [0.058, 0.046, 0.034, 0.03, 0.031], (x, -0.078, 0.021), (0.037, 0.05, 0.022), True)
+            [0.058, 0.046, 0.034, 0.03, 0.031], (x, -0.078, 0.021), (0.032, 0.048, 0.022), True)
         x = s * 0.09
         leg(f'H{n}', f'Hind{n}_Upper', f'Hind{n}_Lower',
             [(x, 0.17, 0.30), (x + s * 0.01, 0.19, 0.22), (x, 0.215, 0.13), (x, 0.19, 0.07), (x, 0.178, 0.04)],
-            [0.085, 0.066, 0.036, 0.03, 0.03], (x, 0.168, 0.021), (0.036, 0.052, 0.022), False)
+            [0.085, 0.066, 0.036, 0.03, 0.03], (x, 0.168, 0.021), (0.03, 0.05, 0.022), False)
     # tail
     def tail_white(co):
         return sstep(co[2], 0.405, 0.435)
@@ -499,8 +499,8 @@ def make_jacket():
     bridge(col.bm, [ring_y(-0.115, 0.34, 0.098, 0.112, 20), ring_y(-0.15, 0.36, 0.08, 0.092, 20), ring_y(-0.18, 0.375, 0.062, 0.07, 20)], True, False)
     bmesh.ops.solidify(col.bm, geom=list(col.bm.faces), thickness=0.01)
     hood = part('jacket', 'hood', J, jc, soft(['Spine3', 'Neck'], 2.0, 2), sub=1)
-    ellipsoid(hood.bm, (0, -0.105, 0.385), (0.088, 0.05, 0.07), (0.25, 0, 0), u=16, v=12)
-    ellipsoid(hood.bm, (0.0, -0.075, 0.355), (0.07, 0.04, 0.05), u=12, v=8)
+    ellipsoid(hood.bm, (0, -0.095, 0.425), (0.092, 0.055, 0.06), (0.25, 0, 0), u=16, v=12)
+    ellipsoid(hood.bm, (0.0, -0.06, 0.435), (0.07, 0.045, 0.04), u=12, v=8)
     # sleeves (front legs)
     for s, n in ((1, 'L'), (-1, 'R')):
         x = s * 0.075
@@ -519,13 +519,13 @@ def make_jacket():
     tube(z.bm, [(0, -0.115, 0.205), (0, -0.108, 0.19), (0, -0.104, 0.172)], [0.006, 0.004, 0.003], 6)
     # straps (backpack/quiver straps over the shoulders)
     st = part('jacket', 'straps', material('Strap', 0.7), flat(STRAP, 0.1), soft(['Spine2', 'Spine3'], 3.0, 2))
-    for (y, g) in ((-0.045, 0.1), (0.045, 0.45)):
-        rx, rz, zc = 0.1475, 0.1675, 0.2985
+    for (y, g) in ((-0.045, 0.1), (0.05, 0.5)):
+        rx, rz, zc = 0.1385, 0.158, 0.2985
         arc = [Vector((rx * math.sin(t) * 1.0, y, zc + rz * math.cos(t) * 1.0)) for t in
                [(-(math.pi - g) + 2 * (math.pi - g) * k / 22) for k in range(23)]]
-        tube(st.bm, arc, [0.0035] * len(arc), 4, scale=(1, 3.2))
+        tube(st.bm, arc, [0.0028] * len(arc), 4, scale=(1, 3.4))
     # diagonal chest strap
-    tube(st.bm, catmull([(0.1, -0.1, 0.4), (0.1, -0.06, 0.35), (0.1, -0.02, 0.28), (0.09, 0.02, 0.2)], 4), [0.0035] * 13, 4, scale=(1, 3.0))
+    tube(st.bm, catmull([(0.1, -0.1, 0.4), (0.1, -0.06, 0.35), (0.1, -0.02, 0.28), (0.09, 0.02, 0.2)], 4), [0.0028] * 13, 4, scale=(1, 3.0))
 
 
 def make_gear():
@@ -555,22 +555,22 @@ def make_gear():
             off = (ortho * math.cos(ang) + ortho2 * math.sin(ang)) * 0.008
             ellipsoid_along(tgt.bm, b - dirv * 0.035 + off, b - dirv * 0.002 + off, 0.0012, 0.0075, 8, 6)
     # bow (slung at the right flank; grip at C)
-    C = Vector((0.16, 0.0, 0.33))
+    C = Vector((0.16, 0.05, 0.30))
     stave = []
     for k in range(21):
-        s = -0.26 + 0.52 * k / 20
-        x = C.x + 0.042 * (1 - (s / 0.26) ** 2) + 0.03 * (abs(s) / 0.26) ** 6 - 0.012
+        s = -0.2 + 0.4 * k / 20
+        x = C.x + 0.07 * (1 - (s / 0.2) ** 2) + 0.026 * (abs(s) / 0.2) ** 6 - 0.012
         stave.append(Vector((x, C.y + s, C.z)))
     bw = part('gear', 'bow', material('Wood', 0.55), flat(WOOD, 0.15), rigid('Bow'))
     radii = [0.0042 + 0.0048 * math.sin(math.pi * k / 20) ** 0.7 for k in range(21)]
     tube(bw.bm, stave, radii, 8)
     gr = part('gear', 'bow_grip', material('Leather', 0.6), flat(LEATHER, 0.1), rigid('Bow'))
-    tube(gr.bm, [C + Vector((0.03, -0.035, 0)), C + Vector((0.03, 0.035, 0))], [0.0105, 0.0105], 10)
+    tube(gr.bm, [C + Vector((0.045, -0.035, 0)), C + Vector((0.045, 0.035, 0))], [0.0105, 0.0105], 10)
     tip0, tip1 = stave[0], stave[-1]
-    xs = C.x + 0.025
+    xs = C.x + 0.014
     sg = part('gear', 'bow_string', material('String', 0.6), flat(STRING, 0.05),
-              lambda co: ({'Bow': 1.0} if abs(co[1] - C.y) > 0.2 else
-                          {'String': sstep(0.2 - abs(co[1] - C.y), 0.0, 0.2), 'Bow': 1 - sstep(0.2 - abs(co[1] - C.y), 0.0, 0.2)}))
+              lambda co: ({'Bow': 1.0} if abs(co[1] - C.y) > 0.16 else
+                          {'String': sstep(0.16 - abs(co[1] - C.y), 0.0, 0.16), 'Bow': 1 - sstep(0.16 - abs(co[1] - C.y), 0.0, 0.16)}))
     nock = Vector((xs, C.y, C.z))
     tube(sg.bm, [Vector((xs, tip0.y, C.z)) + Vector((0, 0.0, 0))] + [Vector((xs, C.y - 0.2 + 0.2 * k / 4, C.z)) for k in range(1, 4)] + [nock] +
          [Vector((xs, C.y + 0.05 * k / 3 * 4, C.z)) for k in range(1, 5)][:0] +
@@ -708,13 +708,12 @@ def pose_shoot(rig, f, n=30):
     # bow: swing from slung (limbs along Y) up in front of the shoulder, limbs vertical, belly facing forward (-Y)
     bw = P['Bow']
     Rb = bw.bone.matrix_local.to_3x3()
-    Rg = Euler((0, math.radians(90 * raise_), 0), 'XYZ').to_matrix() @ Euler((0, 0, math.radians(-90 * raise_)), 'XYZ').to_matrix()
+    Rg = Euler((0, math.radians(-90 * raise_), 0), 'XYZ').to_matrix() @ Euler((0, 0, math.radians(-90 * raise_)), 'XYZ').to_matrix()
     bw.rotation_quaternion = (Rb.inverted() @ Rg @ Rb).to_quaternion()
-    wloc(bw, (-0.055 * raise_, -0.07 * raise_, 0.09 * raise_))
+    wloc(bw, (-0.07 * raise_, -0.16 * raise_, 0.07 * raise_))
     # string pull: along world +Y after the bow has turned (belly -Y); local string bone shifts along -x of bow frame
     sb = P['String']
     Rs = sb.bone.matrix_local.to_3x3()
-    sb.location = Rs.inverted() @ Vector((-0.085 * drawn - 0.02 * rel * (1 - ease((f - 22) / 4.0)), 0, 0)) if False else (0, 0, 0)
     pull = Vector((-0.085 * drawn, 0, 0))
     ov = 0.012 * math.sin(math.pi * max(0.0, min(1.0, (f - 18) / 6.0))) * rel
     sb.location = Rs.inverted() @ (pull + Vector((ov, 0, 0)))
@@ -833,7 +832,7 @@ def setup_render(w=900, h=700):
     gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.08, 0.1, 0.06, 1)
     go.data.materials.append(gm)
     cam = bpy.data.cameras.new('cam')
-    cam.lens = 70
+    cam.lens = 55
     co = bpy.data.objects.new('cam', cam)
     bpy.context.collection.objects.link(co)
     sc.camera = co
@@ -867,7 +866,7 @@ def verify():
     co = setup_render()
     os.makedirs(PREV, exist_ok=True)
     only = [a for a in ARGS if a.startswith('--shots=')]
-    views = {'front': (0.0, -1.35, 0.55), '3q': (-0.95, -1.0, 0.6), 'side': (-1.4, 0.0, 0.45)}
+    views = {'bow': (1.4, -1.3, 0.55), 'front': (0.0, -2.0, 0.5), '3q': (-1.4, -1.5, 0.62), 'side': (-2.0, 0.0, 0.42)}
     # blender-space imported: cat faces -Y after import? glTF +Z forward -> Blender -Y forward: same as build
     for name, loc in views.items():
         aim(co, loc)
@@ -886,7 +885,7 @@ def verify():
         except Exception:
             pass
         bpy.context.scene.frame_set(frame)
-        aim(co, (-1.3, -0.7, 0.55) if actname == 'Run' else (-0.9, -1.1, 0.6))
+        aim(co, (-1.8, -1.0, 0.55) if actname == 'Run' else (1.4, -1.5, 0.62))
         bpy.context.scene.render.filepath = os.path.join(PREV, f'{actname.lower()}_{frame}.png')
         bpy.ops.render.render(write_still=True)
     rig.animation_data.action = None
@@ -900,6 +899,9 @@ def main():
     rig, objs = build_all()
     animate(rig)
     export(rig, objs)
+    import mathutils
+    pts = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    print('BUILD BBOX', [round(min(p[i] for p in pts), 3) for i in range(3)], [round(max(p[i] for p in pts), 3) for i in range(3)])
     if '--save-blend' in ARGS:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.environ.get('CLAUDE_CODE_TMPDIR', '/datanapps/claude-tmp'), 'fatniss.blend'))
 

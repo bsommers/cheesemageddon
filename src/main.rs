@@ -9,7 +9,7 @@ fn main() {
     if rt { wgpu.features |= SolariPlugins::required_wgpu_features(); }
     app.add_plugins(DefaultPlugins.set(BevyRenderPlugin { render_creation: RenderCreation::Automatic(Box::new(wgpu)), ..default() }).set(AssetPlugin { file_path: asset_root(), ..default() }).set(WindowPlugin { primary_window: Some(Window { title: "Cheesemageddon".into(), ..default() }), ..default() }));
     app.add_plugins((flow::FlowPlugin, render::RenderPlugin, audio::AudioPlugin, ui::UiPlugin,
-        levels::desert::DesertPlugin, levels::bunker::BunkerPlugin, levels::city::CityPlugin,
+        levels::desert::DesertPlugin, levels::bunker::BunkerPlugin, levels::datacenter::DatacenterPlugin, levels::city::CityPlugin,
         entities::player::PlayerPlugin, entities::enemies::EnemiesPlugin, entities::boss::BossPlugin,
         entities::jesse::JessePlugin, entities::cheese::CheesePlugin, entities::fatniss::FatnissPlugin));
     app.run();
