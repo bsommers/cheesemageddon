@@ -238,6 +238,7 @@ fn spawn_player(
     existing: Query<(), With<Player>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut weapon: ResMut<Weapon>,
     mut rad: ResMut<Radiation>,
 ) {
@@ -270,16 +271,21 @@ fn spawn_player(
         }),
     });
 
+    use crate::render::procvm;
+    let m = procvm::metal(&mut images, [0.16, 0.17, 0.19], 0.9);
     let metal = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.32, 0.33, 0.36),
-        metallic: 0.95,
-        perceptual_roughness: 0.3,
+        base_color: Color::WHITE,
+        base_color_texture: Some(m.color), normal_map_texture: Some(m.normal), metallic_roughness_texture: Some(m.mr),
+        metallic: 1.0, perceptual_roughness: 1.0,
+        uv_transform: bevy::math::Affine2::from_scale(Vec2::new(2.0, 2.0)),
         ..default()
     });
+    let d = procvm::metal(&mut images, [0.012, 0.012, 0.014], 0.7);
     let dark = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.08, 0.08, 0.09),
-        metallic: 0.6,
-        perceptual_roughness: 0.5,
+        base_color: Color::WHITE,
+        base_color_texture: Some(d.color), normal_map_texture: Some(d.normal), metallic_roughness_texture: Some(d.mr),
+        metallic: 0.8, perceptual_roughness: 0.9, clearcoat: 0.3, clearcoat_perceptual_roughness: 0.4,
+        uv_transform: bevy::math::Affine2::from_scale(Vec2::new(2.0, 2.0)),
         ..default()
     });
     let cheese = mats.add(StandardMaterial {
@@ -288,9 +294,12 @@ fn spawn_player(
         perceptual_roughness: 0.2,
         ..default()
     });
+    let f = procvm::fur(&mut images, [0.85, 0.5, 0.2]);
     let fur = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.85, 0.55, 0.25),
-        perceptual_roughness: 0.9,
+        base_color: Color::WHITE,
+        base_color_texture: Some(f.color), normal_map_texture: Some(f.normal), metallic_roughness_texture: Some(f.mr),
+        perceptual_roughness: 1.0, reflectance: 0.2,
+        uv_transform: bevy::math::Affine2::from_scale(Vec2::new(2.0, 2.0)),
         ..default()
     });
     let flash_mat = mats.add(StandardMaterial {
@@ -344,17 +353,17 @@ fn spawn_player(
         part(Cuboid::new(0.066, 0.012, 0.012).into(), &dark, Transform::from_xyz(0.0, 0.0, 0.15 - i as f32 * 0.022)); // rear serrations
     }
     // barrel shroud + ribs + inner barrel + brass muzzle
-    part(Cylinder::new(0.034, 0.30).into(), &metal, Transform::from_xyz(0.0, 0.01, -0.33).with_rotation(rx));
+    part(Cylinder::new(0.034, 0.30).mesh().resolution(48).build(), &metal, Transform::from_xyz(0.0, 0.01, -0.33).with_rotation(rx));
     for i in 0..4 {
-        part(Cylinder::new(0.038, 0.014).into(), &dark, Transform::from_xyz(0.0, 0.01, -0.22 - i as f32 * 0.07).with_rotation(rx));
+        part(Cylinder::new(0.038, 0.014).mesh().resolution(40).build(), &dark, Transform::from_xyz(0.0, 0.01, -0.22 - i as f32 * 0.07).with_rotation(rx));
     }
-    part(Cylinder::new(0.02, 0.12).into(), &dark, Transform::from_xyz(0.0, 0.01, -0.54).with_rotation(rx));
-    part(Cylinder::new(0.03, 0.03).into(), &brass, Transform::from_xyz(0.0, 0.01, -0.6).with_rotation(rx));
+    part(Cylinder::new(0.02, 0.12).mesh().resolution(32).build(), &dark, Transform::from_xyz(0.0, 0.01, -0.54).with_rotation(rx));
+    part(Cylinder::new(0.03, 0.03).mesh().resolution(40).build(), &brass, Transform::from_xyz(0.0, 0.01, -0.6).with_rotation(rx));
     // cheese cell: glass tube on top, glowing core, brass end caps, wedge magazine below
-    part(Cylinder::new(0.034, 0.20).into(), &glass, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
-    part(Cylinder::new(0.022, 0.19).into(), &cheese, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
+    part(Cylinder::new(0.034, 0.20).mesh().resolution(48).build(), &glass, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
+    part(Cylinder::new(0.022, 0.19).mesh().resolution(48).build(), &cheese, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
     for z in [0.045, -0.165] {
-        part(Cylinder::new(0.038, 0.02).into(), &brass, Transform::from_xyz(0.0, 0.1, z).with_rotation(rx));
+        part(Cylinder::new(0.038, 0.02).mesh().resolution(40).build(), &brass, Transform::from_xyz(0.0, 0.1, z).with_rotation(rx));
     }
     part(Cuboid::new(0.01, 0.04, 0.03).into(), &dark, Transform::from_xyz(0.0, 0.07, 0.0)); // cell bracket
     part(Cuboid::new(0.01, 0.04, 0.03).into(), &dark, Transform::from_xyz(0.0, 0.07, -0.12));
@@ -363,11 +372,20 @@ fn spawn_player(
     part(Cylinder::new(0.016, 0.01).into(), &gauge, Transform::from_xyz(0.04, 0.01, 0.06).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
     // grip, trigger guard, stock
     part(Cuboid::new(0.05, 0.15, 0.06).into(), &rubber, Transform::from_xyz(0.0, -0.13, 0.12).with_rotation(Quat::from_rotation_x(0.28)));
-    part(Torus::new(0.012, 0.03).into(), &metal, Transform::from_xyz(0.0, -0.075, 0.04).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
+    part(Torus::new(0.012, 0.03).mesh().minor_resolution(16).major_resolution(32).build(), &metal, Transform::from_xyz(0.0, -0.075, 0.04).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
     part(Cuboid::new(0.05, 0.09, 0.14).into(), &rubber, Transform::from_xyz(0.0, -0.01, 0.24));
-    // paws
-    part(Sphere::new(0.055).into(), &fur, Transform::from_xyz(-0.005, -0.19, 0.115).with_scale(Vec3::new(1.0, 0.9, 1.2)));
-    part(Sphere::new(0.05).into(), &fur, Transform::from_xyz(-0.03, -0.045, -0.19).with_scale(Vec3::new(1.0, 0.8, 1.3)));
+    // paws: ico-sphere palms + knuckle/finger spheres (fur texture)
+    let ball = |r: f32| Sphere::new(r).mesh().ico(4).unwrap();
+    part(ball(0.055), &fur, Transform::from_xyz(-0.005, -0.19, 0.115).with_scale(Vec3::new(1.0, 0.9, 1.2)));
+    for i in 0..4 {
+        part(ball(0.017), &fur, Transform::from_xyz(-0.03 + i as f32 * 0.02, -0.17 + (i as f32 - 1.5).abs() * -0.004, 0.065));
+    }
+    part(ball(0.05), &fur, Transform::from_xyz(-0.03, -0.045, -0.19).with_scale(Vec3::new(1.0, 0.8, 1.3)));
+    for i in 0..4 {
+        part(ball(0.016), &fur, Transform::from_xyz(-0.055 + i as f32 * 0.019, -0.05 + (i as f32 - 1.5).abs() * -0.004, -0.255));
+    }
+    part(ball(0.017), &fur, Transform::from_xyz(0.0, -0.06, -0.15)); // thumb
+    part(ball(0.026), &fur, Transform::from_xyz(-0.01, -0.07, -0.01).with_scale(Vec3::new(1.0, 0.9, 2.0))); // forearm cuff
     // muzzle flash
     let flash_mesh = meshes.add(Sphere::new(0.07));
     commands.spawn((
@@ -594,6 +612,18 @@ fn weapon(
         Transform::from_translation(mid).looking_at(end, Vec3::Y).with_scale(Vec3::new(1.0, 1.0, len)),
         Tracer { life: 0.06 },
     ));
+    // muzzle cheese-crumb spray + ejected crumb from the port
+    for i in 0..6 {
+        let side = rot * Vec3::X;
+        let v = dir * rng.random_range(2.0..5.0) + side * rng.random_range(-0.8..0.8) + Vec3::Y * rng.random_range(0.0..1.2)
+            + if i == 0 { side * 2.0 + Vec3::Y * 1.5 } else { Vec3::ZERO };
+        commands.spawn((
+            Mesh3d(fx.spark_mesh.clone()),
+            MeshMaterial3d(fx.spark_mat.clone()),
+            Transform::from_translation(if i == 0 { muzzle + rot * Vec3::new(0.0, 0.1, 0.5) } else { muzzle }),
+            Particle { vel: v, life: rng.random_range(0.2..0.45) },
+        ));
+    }
     // impact particles
     if hit_something {
         let mat = if hit_enemy.is_some() { fx.blood_mat.clone() } else { fx.spark_mat.clone() };
@@ -631,7 +661,7 @@ fn viewmodel_anim(
     if let Ok(mut tf) = vm.single_mut() {
         let target = Vec3::new(0.26, -0.25, -0.55) + bob + idle + sway + kick - Vec3::Y * reload_dip;
         tf.translation = tf.translation.lerp(target, 0.35);
-        let rot = Quat::from_euler(EulerRot::XYZ, weapon.kick * 0.06 + reload_dip * 1.5, sprint_tilt * 0.3, -sprint_tilt * 0.2);
+        let rot = Quat::from_euler(EulerRot::XYZ, weapon.kick * 0.06 + reload_dip * 1.5 - sway.y * 1.2 + bob.y * 1.5, sprint_tilt * 0.3 - sway.x * 1.5, -sprint_tilt * 0.2 - sway.x * 1.2 + bob.x * 2.0);
         tf.rotation = tf.rotation.slerp(rot, 0.3);
     }
     let vis = if weapon.flash > 0.0 { Visibility::Inherited } else { Visibility::Hidden };

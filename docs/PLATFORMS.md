@@ -11,3 +11,11 @@
 - The script also sets `BEVY_ASSET_ROOT` to the repo (otherwise assets/ is looked up next to the binary in target/ and textures/models/audio are missing).
 - Bevy needs the `wav` feature for assets/audio/*.wav (Cargo.toml); without it audio decode panics.
 - Debug toggles (env): `CHEESE_NOVOL`, `CHEESE_NOSSAO`, `CHEESE_NOTAA`, `CHEESE_NOMB`, `CHEESE_NOBLOOM`, `CHEESE_NOSHADOW`, `CHEESE_AMB=<brightness>`.
+
+## Ray tracing (`--rt`, Solari) on the dev box (AMD RX 7900 XTX, RADV Mesa 26.0.8, Vulkan)
+- Works: `tools/shot.sh desert out/final_rt_1.png --rt --shot-nohud` runs without crash, log says `ray tracing ON` (RADV exposes ray-query + acceleration structures).
+- Compared with raster: Solari gives sun/sky GI and soft contact lighting on the textured terrain, but most procedural meshes (rocks, cars, viewmodel, props) render as flat pale grey/untextured, so raster is clearly better today. Likely cause: those meshes lack the vertex attributes Solari needs (tangents) / use materials Solari ignores; terrain (which has them) is fine. Not root-caused. Raster stays the default; post-FX (DoF, CA, grain) still apply under RT but SSAO/TAA are replaced by Solari's denoiser.
+- Capture: `out/final_rt_1.png`.
+
+## Post-FX stack (src/render/mod.rs, vignette.rs)
+Bloom, AgX, per-level ColorGrading (temperature/tint/shadow gamma/highlight gain via `post_tune`), Gaussian DepthOfField (fixed 9 m focus), subtle ChromaticAberration, built-in Vignette, CAS sharpening with TAA, motion blur, and a UI-layer animated film-grain overlay (`CHEESE_NOGRAIN`, `CHEESE_NOPOST`, `CHEESE_NODOF` disable). All portable wgpu, no vendor code. Bevy 0.20 has no built-in film grain, hence the overlay.

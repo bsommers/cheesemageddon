@@ -8,7 +8,8 @@ use bevy::{
         DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion,
         ScreenSpaceAmbientOcclusionQualityLevel,
     },
-    post_process::{bloom::Bloom, motion_blur::MotionBlur},
+    anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
+    post_process::{bloom::Bloom, dof::{DepthOfField, DepthOfFieldMode}, effect_stack::{ChromaticAberration, Vignette as PostVignette}, motion_blur::MotionBlur},
     prelude::*,
     render::{
         render_resource::TextureUsages,
@@ -25,6 +26,7 @@ use crate::core::*;
 
 pub mod mats;
 pub mod props;
+pub mod procvm;
 pub mod sky;
 mod shotcam;
 mod vignette;
@@ -62,6 +64,14 @@ pub struct LookPreset {
     pub saturation: f32,
     pub contrast: f32,
     pub temperature: f32,
+    /// Post-FX grade (additive fields): tint (green-magenta), shadow lift/highlight gain, film grain, lateral CA, vignette, DoF aperture (f-stops, 0 = off).
+    pub tint: f32,
+    pub shadow_gamma: f32,
+    pub highlight_gain: f32,
+    pub grain: f32,
+    pub chroma: f32,
+    pub vignette: f32,
+    pub dof_aperture: f32,
 }
 
 impl Default for LookPreset {
@@ -91,17 +101,24 @@ impl LookPreset {
             saturation: 1.05,
             contrast: 1.0,
             temperature: 0.0,
+            tint: 0.0,
+            shadow_gamma: 1.0,
+            highlight_gain: 1.0,
+            grain: 0.03,
+            chroma: 0.006,
+            vignette: 0.35,
+            dof_aperture: 2.8,
         }
     }
     pub fn desert() -> Self {
         Self {
-            sun_dir: Vec3::new(-0.6, -0.2, 0.77).normalize(),
-            sun_color: Color::srgb(1.0, 0.68, 0.38),
-            illuminance: 70_000.0,
+            sun_dir: Vec3::new(-0.6, -0.16, 0.77).normalize(),
+            sun_color: Color::srgb(1.0, 0.64, 0.34),
+            illuminance: 75_000.0,
             sky_sun_gain: 300.0,
             sky_tint: Vec3::new(1.9, 1.0, 0.55),
-            ambient: Color::srgb(0.75, 0.62, 0.45),
-            fog_color: Color::srgb(0.78, 0.55, 0.38),
+            ambient: Color::srgb(0.55, 0.6, 0.72),
+            fog_color: Color::srgb(0.8, 0.58, 0.42),
             fog_density: 0.0022,
             exposure: 13.6,
             sky_hdr: Some("textures/sky/wasteland_sunset.hdr"),
@@ -121,16 +138,17 @@ impl LookPreset {
             sun_dir: Vec3::new(0.2, -1.0, 0.1).normalize(),
             sun_color: Color::srgb(0.55, 0.9, 0.55),
             illuminance: 0.0,
-            ambient: Color::srgb(0.45, 0.55, 0.5),
-            fog_color: Color::srgb(0.03, 0.05, 0.04),
-            fog_density: 0.008,
+            ambient: Color::srgb(0.5, 0.58, 0.62),
+            fog_color: Color::srgb(0.035, 0.05, 0.055),
+            fog_density: 0.006,
             exposure: 8.0,
             sky_hdr: Some("textures/sky/dim_indoor.hdr"),
             sky_brightness: 0.0,
-            env_intensity: 120.0,
-            ambient_brightness: 3.0,
-            saturation: 1.0,
-            contrast: 1.12,
+            env_intensity: 200.0,
+            ambient_brightness: 2.0,
+            saturation: 0.92,
+            contrast: 1.15,
+            temperature: -0.02,
             ..Self::neutral()
         }
     }
@@ -149,21 +167,21 @@ impl LookPreset {
     pub fn city() -> Self {
         Self {
             sun_dir: Vec3::new(0.12, -0.32, 0.94).normalize(),
-            sun_color: Color::srgb(1.0, 0.72, 0.45),
-            illuminance: 50_000.0,
+            sun_color: Color::srgb(1.0, 0.58, 0.28),
+            illuminance: 70_000.0,
             sky_sun_gain: 250.0,
-            sky_tint: Vec3::new(1.6, 1.0, 0.7),
-            ambient: Color::srgb(0.6, 0.55, 0.6),
-            fog_color: Color::srgb(0.5, 0.42, 0.42),
-            fog_density: 0.0035,
-            exposure: 13.6,
+            sky_tint: Vec3::new(1.7, 0.95, 0.6),
+            ambient: Color::srgb(0.45, 0.55, 0.8),
+            fog_color: Color::srgb(0.33, 0.38, 0.47),
+            fog_density: 0.0042,
+            exposure: 14.0,
             sky_hdr: Some("textures/sky/overcast_city.hdr"),
-            sky_brightness: 7000.0,
-            env_intensity: 6500.0,
+            sky_brightness: 5200.0,
+            env_intensity: 3600.0,
             sun_from_sky: false,
-            ambient_brightness: 20.0,
-            saturation: 1.05,
-            contrast: 1.08,
+            ambient_brightness: 16.0,
+            saturation: 1.1,
+            contrast: 1.18,
             ..Self::neutral()
         }
     }
@@ -246,15 +264,20 @@ fn attach_camera_stack(
         Tonemapping::AgX,
         Bloom::NATURAL,
         Exposure { ev100: preset.exposure },
-        ColorGrading {
-            global: bevy::render::view::ColorGradingGlobal { post_saturation: preset.saturation, temperature: preset.temperature, ..default() },
-            midtones: bevy::render::view::ColorGradingSection { contrast: preset.contrast, ..default() },
-            ..default()
-        },
+        grading_for(&preset),
         fog_for(&preset),
     ));
     if !off("NOVOL") { e.insert(VolumetricFog { ambient_intensity: 0.0, ..default() }); }
     if !off("NOMB") { e.insert(MotionBlur { shutter_angle: 0.25, samples: 2 }); }
+    if !off("NOPOST") {
+        e.insert((
+            ChromaticAberration { intensity: preset.chroma, max_samples: 6, ..default() },
+            PostVignette { intensity: preset.vignette, radius: 0.62, smoothness: 0.6, roundness: 1.0, ..default() },
+        ));
+        if !off("NODOF") && preset.dof_aperture > 0.0 {
+            e.insert(DepthOfField { mode: DepthOfFieldMode::Gaussian, focal_distance: 9.0, aperture_f_stops: preset.dof_aperture, max_circle_of_confusion_diameter: 24.0, max_depth: 400.0, ..default() });
+        }
+    }
     if off("NOBLOOM") { e.remove::<Bloom>(); }
     if rt.enabled {
         e.insert((
@@ -268,7 +291,7 @@ fn attach_camera_stack(
                 ..default()
             });
         }
-        if !off("NOTAA") { e.insert(TemporalAntiAliasing::default()); }
+        if !off("NOTAA") { e.insert((TemporalAntiAliasing::default(), ContrastAdaptiveSharpening { enabled: true, sharpening_strength: 0.45, denoise: false })); }
     }
 }
 
@@ -284,8 +307,29 @@ fn fog_for(p: &LookPreset) -> DistanceFog {
     }
 }
 
+/// Per-level post-FX grade (kept out of the level preset fns so look tuning and post tuning don't collide).
+fn post_tune(l: LevelId, p: &mut LookPreset) {
+    match l {
+        LevelId::Desert => { p.temperature = 0.04; p.tint = 0.02; p.shadow_gamma = 1.1; p.highlight_gain = 0.96; p.grain = 0.018; p.dof_aperture = 1.5; }
+        LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
+        LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
+        LevelId::City => { p.temperature = -0.08; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
+    }
+}
+
+fn grading_for(p: &LookPreset) -> ColorGrading {
+    use bevy::render::view::{ColorGradingGlobal, ColorGradingSection};
+    ColorGrading {
+        global: ColorGradingGlobal { post_saturation: p.saturation, temperature: p.temperature, tint: p.tint, ..default() },
+        shadows: ColorGradingSection { gamma: p.shadow_gamma, ..default() },
+        midtones: ColorGradingSection { contrast: p.contrast, ..default() },
+        highlights: ColorGradingSection { gain: p.highlight_gain, ..default() },
+    }
+}
+
 fn select_preset(level: Res<LevelId>, mut preset: ResMut<LookPreset>) {
     *preset = LookPreset::for_level(*level);
+    post_tune(*level, &mut preset);
     mats::set_glow_ev(preset.exposure);
 }
 
@@ -305,7 +349,7 @@ fn apply_look(
     mut commands: Commands,
     mut suns: Query<(Entity, &mut DirectionalLight, &mut Transform, Has<VolumetricLight>)>,
     mut ambient: ResMut<GlobalAmbientLight>,
-    mut cams: Query<(&mut DistanceFog, &mut Exposure), With<Camera3d>>,
+    mut cams: Query<(&mut DistanceFog, &mut Exposure, &mut ColorGrading), With<Camera3d>>,
     mut clear: ResMut<ClearColor>,
     mut seen: Local<(usize, usize)>,
 ) {
@@ -324,8 +368,9 @@ fn apply_look(
     ambient.color = preset.ambient;
     ambient.brightness = if rt.enabled { 0.0 } else if preset.sky_hdr.is_some() && std::env::var_os("CHEESE_AMB").is_none() { preset.ambient_brightness } else { std::env::var("CHEESE_AMB").ok().and_then(|v| v.parse().ok()).unwrap_or((preset.illuminance * 0.03).clamp(120.0, 300.0)) };
     clear.0 = preset.fog_color;
-    for (mut fog, mut exp) in &mut cams {
+    for (mut fog, mut exp, mut grade) in &mut cams {
         *fog = fog_for(&preset);
+        *grade = grading_for(&preset);
         exp.ev100 = preset.exposure;
     }
 }

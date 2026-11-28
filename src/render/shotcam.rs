@@ -33,7 +33,7 @@ impl Plugin for ShotCamPlugin {
     }
 }
 
-fn hide_hud(mut q: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without<super::vignette::Vignette>)>) {
+fn hide_hud(mut q: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without<super::vignette::Vignette>, Without<super::vignette::Grain>)>) {
     for mut v in &mut q { *v = Visibility::Hidden; }
 }
 
