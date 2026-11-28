@@ -83,6 +83,54 @@ fn window_textures(rng: &mut StdRng, wall: [u8; 3]) -> (Image, Image) {
     (make_image(w, h, a), make_image(w, h, e))
 }
 
+/// Alpha-masked window overlay: 4x4 cells of 32px (3 m x 3.6 m each). Wall area is transparent (the facade
+/// PBR texture shows through); glass is dark and glossy so the HDRI sky reflects in it; some cells are lit.
+fn window_overlay(rng: &mut StdRng) -> (Image, Image) {
+    let (w, h, cell) = (128u32, 128u32, 32u32);
+    let mut a = vec![0u8; (w * h * 4) as usize];
+    let mut e = vec![0u8; (w * h * 4) as usize];
+    for gy in 0..4u32 {
+        for gx in 0..4u32 {
+            let lit = rng.random_bool(0.16);
+            let broken = rng.random_bool(0.12);
+            let tone: u8 = rng.random_range(0..14);
+            let col: [u8; 3] = match rng.random_range(0..6) {
+                0 => [255, 170, 70],
+                1 => [255, 215, 140],
+                2 => [255, 200, 110],
+                3 => [140, 255, 220],
+                4 => [255, 90, 170],
+                _ => [255, 190, 100],
+            };
+            for cy in 0..cell {
+                for cx in 0..cell {
+                    let i = (((gy * cell + cy) * w + gx * cell + cx) * 4) as usize;
+                    let in_frame = (4..28).contains(&cx) && (5..28).contains(&cy);
+                    if !in_frame { continue; }
+                    let in_glass = (6..26).contains(&cx) && (7..26).contains(&cy);
+                    let mullion = cx == 15 || cx == 16;
+                    if in_glass && !mullion {
+                        let g = (cy as f32 / 32.0 * 14.0) as u8;
+                        if broken {
+                            a[i..i + 4].copy_from_slice(&[6, 7, 8, 255]);
+                        } else {
+                            a[i..i + 4].copy_from_slice(&[10 + tone / 2 + g / 2, 16 + tone + g, 24 + tone + g, 255]);
+                        }
+                        if lit && !broken {
+                            let k = 0.55 + 0.45 * (cy as f32 / 32.0);
+                            e[i..i + 3].copy_from_slice(&[(col[0] as f32 * k) as u8, (col[1] as f32 * k) as u8, (col[2] as f32 * k) as u8]);
+                        }
+                    } else {
+                        a[i..i + 4].copy_from_slice(&[58, 58, 60, 255]); // frame / sill
+                    }
+                }
+            }
+        }
+    }
+    for p in 0..(w * h) as usize { e[p * 4 + 3] = 255; }
+    (make_image(w, h, a), make_image(w, h, e))
+}
+
 fn noise_texture(rng: &mut StdRng, base: [u8; 3], var: u8) -> Image {
     let (w, h) = (64u32, 64u32);
     let mut d = vec![255u8; (w * h * 4) as usize];
@@ -114,7 +162,7 @@ impl B<'_> {
     /// Spawn a cuboid centered at `pos` (center). `solid` adds an AABB collider (rotation ignored).
     fn cube(&mut self, mat: &Handle<StandardMaterial>, pos: Vec3, size: Vec3, rot: Quat, solid: bool) {
         let mut e = self.commands.spawn((
-            Mesh3d(self.meshes.add(Cuboid::new(size.x, size.y, size.z))),
+            Mesh3d(self.meshes.add(crate::render::mats::metric_cuboid(size))),
             MeshMaterial3d(mat.clone()),
             Transform::from_translation(pos).with_rotation(rot),
             LevelEntity,
@@ -131,6 +179,7 @@ fn build_city(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    server: Res<AssetServer>,
 ) {
     if *level != LevelId::City {
         return;
@@ -138,46 +187,61 @@ fn build_city(
     let mut rng = StdRng::seed_from_u64(0xC11E_5E);
     let mut b = B { commands, meshes: &mut meshes };
 
-    // ---- sky / light / fog ----
-    b.commands.insert_resource(ClearColor(Color::srgb(0.55, 0.22, 0.12)));
-    b.commands.insert_resource(GlobalAmbientLight { color: Color::srgb(1.0, 0.55, 0.38), brightness: 260.0, ..default() });
+    // ---- light / fog (sky + IBL come from the HDRI in render/sky.rs) ----
     b.commands.spawn((
-        DirectionalLight { color: Color::srgb(1.0, 0.62, 0.38), illuminance: 9_000.0, shadow_maps_enabled: true, ..default() },
+        DirectionalLight { illuminance: 30_000.0, shadow_maps_enabled: true, ..default() },
         Transform::from_xyz(-120.0, 90.0, 80.0).looking_at(Vec3::ZERO, Vec3::Y),
         VolumetricLight,
         LevelEntity,
     ));
     b.commands.spawn((
-        FogVolume { fog_color: Color::srgb(0.9, 0.42, 0.25), density_factor: 0.012, absorption: 0.04, scattering: 0.25, ..default() },
+        FogVolume { fog_color: Color::srgb(0.85, 0.6, 0.45), density_factor: 0.004, absorption: 0.03, scattering: 0.3, ..default() },
         Transform::from_scale(Vec3::new(HALF * 2.2, 140.0, HALF * 2.2)).with_translation(Vec3::new(0.0, 60.0, 0.0)),
         LevelEntity,
     ));
 
     // ---- materials ----
-    let _asphalt_img = images.add(noise_texture(&mut rng, [92, 90, 94], 16));
-    let ground = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.32, 0.31, 0.33), // untextured: default clamp sampler made the 120x-tiled texture collapse to an edge texel
-        base_color_texture: None,
-        perceptual_roughness: 0.9,
-        ..default()
+    let tp = |s: &AssetServer, n: &str, tile: f32, tint: Color, rough: f32| crate::render::mats::tex_pbr(s, "city", n, Vec2::splat(1.0 / tile), tint, rough, 0.0);
+    let ground = mats.add({
+        let mut g = tp(&server, "asphalt_road", 1.0, Color::srgb(0.85, 0.85, 0.88), 1.0);
+        g.uv_transform = Affine2::from_scale(Vec2::splat(HALF * 4.0 / 6.0));
+        g
     });
-    let concrete_img = images.add(noise_texture(&mut rng, [95, 90, 85], 30));
-    let concrete = mats.add(StandardMaterial {
-        base_color_texture: Some(concrete_img),
-        uv_transform: Affine2::from_scale(Vec2::splat(4.0)),
-        perceptual_roughness: 0.95,
-        ..default()
-    });
-    let sidewalk = mats.add(StandardMaterial { base_color: Color::srgb(0.32, 0.31, 0.30), perceptual_roughness: 0.95, ..default() });
-    let rubble = mats.add(StandardMaterial { base_color: Color::srgb(0.30, 0.27, 0.25), perceptual_roughness: 1.0, ..default() });
+    let concrete = mats.add(tp(&server, "concrete_facade", 4.0, Color::srgb(0.8, 0.78, 0.74), 1.0));
+    let sidewalk = mats.add(tp(&server, "sidewalk_paving", 3.0, Color::srgb(0.85, 0.83, 0.8), 1.0));
+    let facades: Vec<Handle<StandardMaterial>> = vec![
+        mats.add(tp(&server, "concrete_facade", 4.0, Color::srgb(0.75, 0.72, 0.7), 1.0)),
+        mats.add(tp(&server, "brick_wall", 3.0, Color::srgb(0.85, 0.7, 0.62), 1.0)),
+        mats.add(tp(&server, "metal_panel_facade", 4.0, Color::srgb(0.7, 0.72, 0.76), 0.7)),
+        mats.add(tp(&server, "concrete_facade", 4.0, Color::srgb(0.55, 0.52, 0.5), 1.0)),
+    ];
+    let window_mats: Vec<Handle<StandardMaterial>> = (0..4)
+        .map(|_| {
+            let (alb, emi) = window_overlay(&mut rng);
+            mats.add(StandardMaterial {
+                base_color_texture: Some(images.add(alb)),
+                emissive_texture: Some(images.add(emi)),
+                emissive: crate::render::mats::glow(3.2, 3.2, 3.2),
+                alpha_mode: AlphaMode::Mask(0.5),
+                uv_transform: Affine2::from_scale(Vec2::new(1.0 / 12.0, 1.0 / 14.4)),
+                perceptual_roughness: 0.12,
+                reflectance: 0.9,
+                ..default()
+            })
+        })
+        .collect();
+    let pm = crate::render::props::PropMats::new(&mut mats);
+    let lamp_pole = mats.add(StandardMaterial { base_color: Color::srgb(0.1, 0.11, 0.12), metallic: 0.8, perceptual_roughness: 0.5, ..default() });
+    let dumpster_m = mats.add(StandardMaterial { base_color: Color::srgb(0.12, 0.25, 0.14), metallic: 0.5, perceptual_roughness: 0.6, ..default() });
+    let rubble = mats.add(tp(&server, "concrete_facade", 2.5, Color::srgb(0.5, 0.47, 0.45), 1.0));
     let line = mats.add(StandardMaterial { base_color: Color::srgb(0.8, 0.65, 0.1), perceptual_roughness: 0.7, ..default() });
     let rust = mats.add(StandardMaterial { base_color: Color::srgb(0.38, 0.17, 0.08), metallic: 0.6, perceptual_roughness: 0.7, ..default() });
     let carcols: Vec<Handle<StandardMaterial>> = [(0.35, 0.1, 0.08), (0.2, 0.25, 0.3), (0.3, 0.3, 0.2), (0.12, 0.12, 0.13), (0.45, 0.4, 0.3)]
         .iter()
-        .map(|&(r, g, bl)| mats.add(StandardMaterial { base_color: Color::srgb(r, g, bl), metallic: 0.7, perceptual_roughness: 0.55, ..default() }))
+        .map(|&(r, g, bl)| mats.add(StandardMaterial { base_color: Color::srgb(r * 1.6, g * 1.6, bl * 1.6), metallic: 0.6, perceptual_roughness: 0.4, clearcoat: 0.6, clearcoat_perceptual_roughness: 0.15, ..default() }))
         .collect();
     let glass = mats.add(StandardMaterial { base_color: Color::srgb(0.05, 0.07, 0.09), metallic: 0.3, perceptual_roughness: 0.15, ..default() });
-    let skyline = mats.add(StandardMaterial { base_color: Color::srgb(0.18, 0.08, 0.06), unlit: true, ..default() });
+    let skyline = mats.add(StandardMaterial { base_color: Color::srgb(0.36, 0.30, 0.30), unlit: true, fog_enabled: false, ..default() });
     let smoke = mats.add(StandardMaterial {
         base_color: Color::srgba(0.08, 0.07, 0.07, 0.35),
         alpha_mode: AlphaMode::Blend,
@@ -189,21 +253,21 @@ fn build_city(
         .map(|&(r, g, bl)| {
             mats.add(StandardMaterial {
                 base_color: Color::srgb(r * 0.3, g * 0.3, bl * 0.3),
-                emissive: LinearRgba::rgb(r * 6.0, g * 6.0, bl * 6.0),
+                emissive: crate::render::mats::glow(r * 6.0, g * 6.0, bl * 6.0),
                 ..default()
             })
         })
         .collect();
     let rad_mat = mats.add(StandardMaterial {
         base_color: Color::srgb(0.3, 1.0, 0.2),
-        emissive: LinearRgba::rgb(0.6, 4.0, 0.3),
+        emissive: crate::render::mats::glow(0.6, 4.0, 0.3),
         perceptual_roughness: 0.3,
         ..default()
     });
     let tanker_mat = mats.add(StandardMaterial { base_color: Color::srgb(0.55, 0.55, 0.5), metallic: 0.8, perceptual_roughness: 0.4, ..default() });
     let cheese_mat = mats.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.75, 0.1),
-        emissive: LinearRgba::rgb(1.2, 0.7, 0.05),
+        emissive: crate::render::mats::glow(1.2, 0.7, 0.05),
         perceptual_roughness: 0.5,
         ..default()
     });
@@ -250,20 +314,23 @@ fn build_city(
             let w = rng.random_range(34.0..44.0);
             let d = rng.random_range(34.0..44.0);
             let h = rng.random_range(45.0..150.0);
-            let wc = [70 + rng.random_range(0..30u8), 68 + rng.random_range(0..25u8), 66 + rng.random_range(0..25u8)];
-            let (alb, emi) = window_textures(&mut rng, wc);
-            let mat = mats.add(StandardMaterial {
-                base_color_texture: Some(images.add(alb)),
-                emissive_texture: Some(images.add(emi)),
-                emissive: LinearRgba::rgb(2.5, 2.5, 2.5),
-                uv_transform: Affine2::from_scale(Vec2::new(w / 10.0, h / 10.0)),
-                perceptual_roughness: 0.6,
-                metallic: 0.2,
-                ..default()
-            });
+            let mat = facades[rng.random_range(0..facades.len())].clone();
             let lean = rng.random_bool(0.12);
             let rot = if lean { Quat::from_rotation_z(rng.random_range(-0.05..0.05)) } else { Quat::IDENTITY };
             b.cube(&mat, Vec3::new(cx, h * 0.5, cz), Vec3::new(w, h, d), rot, true);
+            // window skin: slightly proud of the facade, starts above the ground floor
+            let wm = window_mats[rng.random_range(0..window_mats.len())].clone();
+            let skin_h = h - 5.0;
+            let id = b.commands.spawn((
+                Mesh3d(b.meshes.add(crate::render::mats::metric_cuboid(Vec3::new(w + 0.3, skin_h, d + 0.3)))),
+                MeshMaterial3d(wm),
+                Transform::from_translation(Vec3::new(cx, 5.0 + skin_h * 0.5, cz)).with_rotation(rot),
+                bevy::light::NotShadowCaster,
+                LevelEntity,
+            )).id();
+            let _ = id;
+            // ground-floor storefront band + awning
+            b.cube(&concrete, Vec3::new(cx, 2.5, cz), Vec3::new(w + 0.5, 5.0, d + 0.5), Quat::IDENTITY, false);
             towers.push((Vec3::new(cx, h, cz), Vec3::new(w, h, d)));
             // broken top
             if rng.random_bool(0.6) {
@@ -362,12 +429,22 @@ fn build_city(
     while n < 70 {
         let p = avenue_pos(&mut rng);
         if near_clear(p, &clear) { continue; }
-        let yaw = Quat::from_rotation_y(rng.random_range(0.0..std::f32::consts::TAU));
         let m = if rng.random_bool(0.3) { rust.clone() } else { carcols[rng.random_range(0..carcols.len())].clone() };
-        b.cube(&m, p + Vec3::Y * 0.8, Vec3::new(4.4, 1.6, 1.9), yaw, false);
-        b.cube(&glass, p + Vec3::Y * 1.9, Vec3::new(2.4, 1.0, 1.7), yaw, false);
-        b.commands.spawn((Transform::from_translation(p + Vec3::Y * 1.0), Solid { half: Vec3::new(2.3, 1.0, 2.3) }, LevelEntity));
+        let tilt = if rng.random_bool(0.25) { rng.random_range(-0.07..0.07) } else { 0.0 };
+        crate::render::props::car(&mut b.commands, b.meshes, &pm, &m, p, rng.random_range(0.0..std::f32::consts::TAU), tilt, n % 3, rng.random_bool(0.2));
         n += 1;
+    }
+    // street lamps along avenue edges, some lit
+    for k in 0..40 {
+        let p = avenue_pos(&mut rng);
+        if near_clear(p, &clear) { continue; }
+        let lit = if k % 3 == 0 { Some((Color::srgb(1.0, 0.82, 0.55), 150_000.0)) } else { None };
+        crate::render::props::street_lamp(&mut b.commands, b.meshes, &pm, &lamp_pole, p + Vec3::new(9.0, 0.0, 0.0), rng.random_range(0.0..6.28), lit);
+    }
+    for _ in 0..14 {
+        let p = avenue_pos(&mut rng);
+        if near_clear(p, &clear) { continue; }
+        crate::render::props::dumpster(&mut b.commands, b.meshes, &dumpster_m, p + Vec3::new(8.0, 0.0, 0.0), rng.random_range(0.0..6.28));
     }
     // rubble piles
     let mut n = 0;
@@ -375,20 +452,21 @@ fn build_city(
         let p = avenue_pos(&mut rng);
         if near_clear(p, &clear) { continue; }
         let s = rng.random_range(1.5..4.0);
-        b.cube(&rubble, p + Vec3::Y * s * 0.4, Vec3::new(s * 1.5, s * 0.8, s), Quat::from_rotation_y(rng.random_range(0.0..3.0)), false);
+        let rm = b.meshes.add(crate::render::props::rock_mesh(n as f32 * 1.7, Vec3::new(s * 2.4, s * 1.3, s * 1.8), false));
+        b.commands.spawn((Mesh3d(rm), MeshMaterial3d(rubble.clone()), Transform::from_translation(p + Vec3::Y * s * 0.55).with_rotation(Quat::from_rotation_y(rng.random_range(0.0..3.0))), LevelEntity));
         b.commands.spawn((Transform::from_translation(p + Vec3::Y * s * 0.4), Solid { half: Vec3::new(s * 0.9, s * 0.4, s * 0.9) }, LevelEntity));
         n += 1;
     }
-    // barricades
+    // barricades: rows of jersey barriers
     let mut n = 0;
     while n < 30 {
         let p = avenue_pos(&mut rng);
         if near_clear(p, &clear) { continue; }
         let yaw = if rng.random_bool(0.5) { 0.0 } else { std::f32::consts::FRAC_PI_2 };
-        let q = Quat::from_rotation_y(yaw);
-        let half = if yaw == 0.0 { Vec3::new(3.0, 0.9, 0.5) } else { Vec3::new(0.5, 0.9, 3.0) };
-        b.cube(&concrete, p + Vec3::Y * 0.9, Vec3::new(6.0, 1.8, 1.0), q, false);
-        b.commands.spawn((Transform::from_translation(p + Vec3::Y * 0.9), Solid { half }, LevelEntity));
+        for k in 0..2 {
+            let off = if yaw == 0.0 { Vec3::new(k as f32 * 3.1, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, k as f32 * 3.1) };
+            crate::render::props::barrier(&mut b.commands, b.meshes, &concrete, p + off, yaw + std::f32::consts::FRAC_PI_2);
+        }
         n += 1;
     }
 
@@ -434,14 +512,6 @@ fn build_city(
     // visible wedges of cheese (decor) next to the factory
     for k in 0..5 {
         b.cube(&cheese_mat, Vec3::new(-8.0 + k as f32 * 4.0, 0.6, fz + 24.0), Vec3::new(1.6, 1.2, 1.6), Quat::from_rotation_y(k as f32), false);
-    }
-
-    // ---- smoke columns ----
-    for k in 0..9 {
-        let a = k as f32 / 9.0 * std::f32::consts::TAU + 0.3;
-        let r = rng.random_range(90.0..230.0);
-        let m = b.meshes.add(Cylinder::new(rng.random_range(5.0..9.0), 160.0));
-        b.commands.spawn((Mesh3d(m), MeshMaterial3d(smoke.clone()), Transform::from_xyz(a.cos() * r, 80.0, a.sin() * r), LevelEntity));
     }
 
     // ---- distant skyline ring ----

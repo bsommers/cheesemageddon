@@ -145,10 +145,10 @@ fn init_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
         m(Color::srgb(0.22, 0.12, 0.10), 0.95, LinearRgba::BLACK),
     ];
     let skin = m(Color::srgb(0.75, 0.45, 0.45), 0.6, LinearRgba::BLACK);
-    let eye = m(Color::srgb(0.1, 1.0, 0.2), 0.2, LinearRgba::new(0.5, 6.0, 0.8, 1.0));
+    let eye = m(Color::srgb(0.1, 1.0, 0.2), 0.2, crate::render::mats::glow(0.5, 6.0, 0.8));
     let tooth = m(Color::srgb(0.9, 0.88, 0.7), 0.4, LinearRgba::BLACK);
-    let lump = m(Color::srgb(0.25, 0.6, 0.2), 0.5, LinearRgba::new(0.1, 0.9, 0.1, 1.0));
-    let splat = m(Color::srgb(0.12, 0.3, 0.08), 0.3, LinearRgba::new(0.02, 0.2, 0.02, 1.0));
+    let lump = m(Color::srgb(0.25, 0.6, 0.2), 0.5, crate::render::mats::glow(0.1, 0.9, 0.1));
+    let splat = m(Color::srgb(0.12, 0.3, 0.08), 0.3, crate::render::mats::glow(0.02, 0.2, 0.02));
     commands.insert_resource(EnemyAssets {
         sphere: meshes.add(Sphere::new(0.5)), capsule: meshes.add(Capsule3d::new(0.5, 1.0)),
         cuboid: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), cone: meshes.add(Cone { radius: 0.5, height: 1.0 }),

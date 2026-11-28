@@ -53,11 +53,11 @@ fn spawn_jesse(
     let anim = JesseAnim { graph: graphs.add(graph), idle: nodes[0], special: nodes[1] };
 
     let cheese_mat = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.6, 0.95, 0.2), emissive: LinearRgba::rgb(1.2, 4.0, 0.3),
+        base_color: Color::srgb(0.6, 0.95, 0.2), emissive: crate::render::mats::glow(0.5, 1.8, 0.15),
         perceptual_roughness: 0.4, alpha_mode: AlphaMode::Blend, ..default()
     });
     let orange_mat = mats.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.55, 0.1), emissive: LinearRgba::rgb(4.0, 1.6, 0.1),
+        base_color: Color::srgb(1.0, 0.55, 0.1), emissive: crate::render::mats::glow(1.8, 0.7, 0.05),
         perceptual_roughness: 0.4, ..default()
     });
     let hole_mat = mats.add(StandardMaterial { base_color: Color::srgb(0.1, 0.12, 0.02), perceptual_roughness: 1.0, ..default() });

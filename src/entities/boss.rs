@@ -127,7 +127,7 @@ fn spawn_boss(
 
     let ring_mat = mats.add(StandardMaterial {
         base_color: Color::srgba(1.0, 0.1, 0.0, 0.5),
-        emissive: LinearRgba::new(8.0, 0.8, 0.0, 1.0),
+        emissive: crate::render::mats::glow(8.0, 0.8, 0.0),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         double_sided: true,
@@ -399,7 +399,7 @@ fn shockwaves(
                 Mesh3d(meshes.add(Annulus::new(0.85, 1.0))),
                 MeshMaterial3d(mats.add(StandardMaterial {
                     base_color: Color::srgba(1.0, 0.5, 0.1, 0.6),
-                    emissive: LinearRgba::new(10.0, 3.0, 0.0, 1.0),
+                    emissive: crate::render::mats::glow(10.0, 3.0, 0.0),
                     alpha_mode: AlphaMode::Add,
                     unlit: true,
                     double_sided: true,
@@ -462,7 +462,7 @@ fn hit_flash(
             for d in std::iter::once(k).chain(desc.iter_descendants(k)) {
                 if let Ok((m, fl)) = flash.get(d) {
                     if let Some(mut mat) = mats.get_mut(&m.0) {
-                        mat.emissive = if on { LinearRgba::new(6.0, 1.5, 1.5, 1.0) } else { fl.base };
+                        mat.emissive = if on { crate::render::mats::glow(6.0, 1.5, 1.5) } else { fl.base };
                     }
                 }
             }

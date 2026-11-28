@@ -24,8 +24,10 @@ use bevy::{
 use crate::core::*;
 
 pub mod mats;
+pub mod props;
 pub mod sky;
 mod shotcam;
+mod vignette;
 
 /// Opt-out marker: cameras with this (e.g. portrait/render-to-texture cams) get no post stack.
 #[derive(Component)]
@@ -48,6 +50,9 @@ pub struct LookPreset {
     pub sky_brightness: f32,
     pub env_intensity: f32,
     pub sky_clamp: f32,
+    /// Synthetic sun disc/glow added to the sky (0 = none); horizon colour multiplier.
+    pub sky_sun_gain: f32,
+    pub sky_tint: Vec3,
     /// Aim the directional light along the HDRI's sun.
     pub sun_from_sky: bool,
     /// Minimum sun elevation (sin) when taking the sun from the sky.
@@ -78,6 +83,8 @@ impl LookPreset {
             sky_brightness: 4000.0,
             env_intensity: 4000.0,
             sky_clamp: 400.0,
+            sky_sun_gain: 0.0,
+            sky_tint: Vec3::ONE,
             sun_from_sky: false,
             sun_min_elev: None,
             ambient_brightness: 30.0,
@@ -88,23 +95,24 @@ impl LookPreset {
     }
     pub fn desert() -> Self {
         Self {
-            sun_dir: Vec3::new(-0.5, -0.3, -0.7).normalize(),
-            sun_color: Color::srgb(1.0, 0.74, 0.48),
-            illuminance: 60_000.0,
+            sun_dir: Vec3::new(-0.6, -0.2, 0.77).normalize(),
+            sun_color: Color::srgb(1.0, 0.68, 0.38),
+            illuminance: 70_000.0,
+            sky_sun_gain: 300.0,
+            sky_tint: Vec3::new(1.9, 1.0, 0.55),
             ambient: Color::srgb(0.75, 0.62, 0.45),
             fog_color: Color::srgb(0.78, 0.55, 0.38),
-            fog_density: 0.0035,
-            exposure: 12.6,
+            fog_density: 0.0022,
+            exposure: 13.6,
             sky_hdr: Some("textures/sky/wasteland_sunset.hdr"),
             sky_yaw: 0.0,
-            sky_brightness: 4000.0,
-            env_intensity: 5000.0,
-            sun_from_sky: true,
-            sun_min_elev: Some(0.2),
-            ambient_brightness: 40.0,
-            saturation: 1.1,
-            contrast: 1.08,
-            temperature: 0.05,
+            sky_brightness: 6500.0,
+            env_intensity: 3600.0,
+            sun_from_sky: false,
+            ambient_brightness: 15.0,
+            saturation: 1.0,
+            contrast: 1.15,
+            temperature: 0.0,
             ..Self::neutral()
         }
     }
@@ -115,12 +123,12 @@ impl LookPreset {
             illuminance: 0.0,
             ambient: Color::srgb(0.45, 0.55, 0.5),
             fog_color: Color::srgb(0.03, 0.05, 0.04),
-            fog_density: 0.012,
-            exposure: 8.5,
+            fog_density: 0.008,
+            exposure: 8.0,
             sky_hdr: Some("textures/sky/dim_indoor.hdr"),
             sky_brightness: 0.0,
-            env_intensity: 600.0,
-            ambient_brightness: 8.0,
+            env_intensity: 120.0,
+            ambient_brightness: 3.0,
             saturation: 1.0,
             contrast: 1.12,
             ..Self::neutral()
@@ -140,18 +148,20 @@ impl LookPreset {
     }
     pub fn city() -> Self {
         Self {
-            sun_dir: Vec3::new(-0.3, -0.5, 0.6).normalize(),
-            sun_color: Color::srgb(1.0, 0.7, 0.5),
-            illuminance: 30_000.0,
+            sun_dir: Vec3::new(0.12, -0.32, 0.94).normalize(),
+            sun_color: Color::srgb(1.0, 0.72, 0.45),
+            illuminance: 50_000.0,
+            sky_sun_gain: 250.0,
+            sky_tint: Vec3::new(1.6, 1.0, 0.7),
             ambient: Color::srgb(0.6, 0.55, 0.6),
             fog_color: Color::srgb(0.5, 0.42, 0.42),
-            fog_density: 0.004,
-            exposure: 12.0,
+            fog_density: 0.0035,
+            exposure: 13.6,
             sky_hdr: Some("textures/sky/overcast_city.hdr"),
-            sky_brightness: 4000.0,
-            env_intensity: 6000.0,
+            sky_brightness: 7000.0,
+            env_intensity: 6500.0,
             sun_from_sky: false,
-            ambient_brightness: 40.0,
+            ambient_brightness: 20.0,
             saturation: 1.05,
             contrast: 1.08,
             ..Self::neutral()
@@ -188,7 +198,7 @@ impl Plugin for RenderPlugin {
             .init_resource::<LookPreset>()
             .insert_resource(GlobalAmbientLight::default())
             .insert_resource(ClearColor(Color::srgb(0.5, 0.5, 0.5)))
-            .add_plugins((sky::SkyPlugin, shotcam::ShotCamPlugin))
+            .add_plugins((sky::SkyPlugin, shotcam::ShotCamPlugin, vignette::VignettePlugin))
             .add_observer(attach_camera_stack)
             .add_systems(Startup, detect_rt)
             .add_systems(OnEnter(AppState::Playing), select_preset.before(SpawnSet::Level))
@@ -198,8 +208,8 @@ impl Plugin for RenderPlugin {
             let path = args.get(i + 1).cloned().unwrap_or_else(|| "out/render.png".into());
             app.insert_resource(ShotRequest {
                 path,
-                timer: Timer::from_seconds(if std::env::args().any(|a| a == "--shot-pos" || a == "--shot-target") { 7.0 } else { 4.5 }, TimerMode::Once),
-                wall: Timer::from_seconds(14.0, TimerMode::Once),
+                timer: Timer::from_seconds(shotcam::shot_wait(), TimerMode::Once),
+                wall: Timer::from_seconds(shotcam::shot_wait() + 20.0, TimerMode::Once),
                 taken: false,
                 exit_timer: Timer::from_seconds(1.5, TimerMode::Once),
             })
@@ -276,6 +286,7 @@ fn fog_for(p: &LookPreset) -> DistanceFog {
 
 fn select_preset(level: Res<LevelId>, mut preset: ResMut<LookPreset>) {
     *preset = LookPreset::for_level(*level);
+    mats::set_glow_ev(preset.exposure);
 }
 
 fn ensure_sun(mut commands: Commands, suns: Query<Entity, With<DirectionalLight>>, own: Query<Entity, With<RenderSun>>) {

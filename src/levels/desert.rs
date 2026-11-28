@@ -1,7 +1,6 @@
 //! Desert level: The Glowing Wastes. Procedural heightfield terrain, ruins, glowing cheese crater.
 use bevy::{
     asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::{FogVolume, VolumetricLight},
     mesh::{Indices, VertexAttributeValues},
     prelude::*,
@@ -85,7 +84,39 @@ fn height(x: f32, z: f32) -> f32 {
     let dune = (fbm(x * 0.018, z * 0.018) - 0.35).max(0.0) * 32.0 + ((x * 0.07 + fbm(x * 0.01, z * 0.01) * 6.0).sin() * 0.5 + 0.5) * 3.0;
     let r = (x * x + z * z).sqrt();
     let mesa = ((r - 175.0) / 15.0).clamp(0.0, 1.0) * (fbm(x * 0.03 + 50.0, z * 0.03) * 22.0);
-    ripple + k * (dune + mesa)
+    let edge = {
+        let e = (x.abs().max(z.abs() * 0.8) - 175.0) / 22.0;
+        1.0 - e.clamp(0.0, 1.0)
+    };
+    ripple + k * (dune + mesa) * edge
+}
+
+/// Cracked highway from the player spawn toward Jesse's crater, hugging the terrain.
+fn road_x(z: f32) -> f32 { (z * 0.035).sin() * 14.0 + (z * 0.011).cos() * 8.0 }
+fn build_road() -> Mesh {
+    let (n, w) = (170usize, 5.5f32);
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    for i in 0..n {
+        let z = 75.0 - i as f32 * 1.5;
+        let cx = road_x(z);
+        let ang = (road_x(z - 0.5) - road_x(z + 0.5)).atan2(1.0);
+        let (dx, dz) = (ang.cos(), ang.sin());
+        for s in [-1.0f32, 1.0] {
+            let (x, zz) = (cx + s * w * dx, z + s * w * dz * 0.0);
+            pos.push([x, height(x, zz) + 0.04, zz]);
+            nor.push([0.0, 1.0, 0.0]);
+            uv.push([(s + 1.0) * 0.5 * w * 2.0, -z]);
+        }
+    }
+    for i in 0..n - 1 {
+        let a = (i * 2) as u32;
+        idx.extend_from_slice(&[a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx))
 }
 
 fn build_terrain() -> Mesh {
@@ -104,10 +135,12 @@ fn build_terrain() -> Mesh {
             let nv = Vec3::new(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalize();
             pos.push([x, h, z]);
             nor.push(nv.to_array());
-            uv.push([x / 8.0, z / 8.0]);
+            uv.push([x, z]);
             let t = (h / 18.0).clamp(0.0, 1.0);
             let n2 = vnoise(x * 0.3, z * 0.3) * 0.12;
-            let base = Vec3::new(0.78, 0.62, 0.40).lerp(Vec3::new(0.55, 0.34, 0.22), t) * (0.92 + n2);
+            let patch = fbm(x * 0.045 + 3.0, z * 0.045 - 8.0);
+            let dirt = ((patch - 0.5) * 3.0).clamp(0.0, 1.0);
+            let base = Vec3::splat(1.0).lerp(Vec3::new(0.62, 0.5, 0.4), dirt * 0.8).lerp(Vec3::new(0.55, 0.42, 0.34), t) * (0.9 + n2 * 1.2);
             col.push([base.x, base.y, base.z, 1.0]);
         }
     }
@@ -149,41 +182,14 @@ fn sky_dome() -> Mesh {
 }
 
 // ---------- materials / textures ----------
-fn try_tex(assets: &AssetServer, names: &[&str], suffix: &str, linear: bool) -> Option<Handle<Image>> {
+/// `uv_scale` = texture tiles per metre (cuboids use metric UVs), 0.25 = 4 m tile.
+fn pbr(assets: &AssetServer, names: &[&str], tint: Color, rough: f32, metal: f32, uv_scale: f32) -> StandardMaterial {
     for n in names {
-        let rel = format!("textures/desert/{n}_{suffix}.jpg");
-        if std::path::Path::new("assets").join(&rel).exists() {
-            return Some(
-                assets
-                    .load_builder()
-                    .with_settings(move |s: &mut ImageLoaderSettings| {
-                        s.is_srgb = !linear;
-                        s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                            address_mode_u: ImageAddressMode::Repeat,
-                            address_mode_v: ImageAddressMode::Repeat,
-                            ..default()
-                        });
-                    })
-                    .load(rel),
-            );
+        if std::path::Path::new("assets").join(format!("textures/desert/{n}_color.jpg")).exists() || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("assets/textures/desert/{n}_color.jpg")).exists() {
+            return crate::render::mats::tex_pbr(assets, "desert", n, Vec2::splat(uv_scale), tint, rough, metal);
         }
     }
-    None
-}
-
-fn pbr(assets: &AssetServer, names: &[&str], tint: Color, rough: f32, metal: f32, uv_scale: f32) -> StandardMaterial {
-    let color = try_tex(assets, names, "color", false);
-    let textured = color.is_some();
-    StandardMaterial {
-        base_color: if textured { Color::WHITE.mix(&tint, 0.35) } else { tint },
-        base_color_texture: color,
-        normal_map_texture: try_tex(assets, names, "normal", true),
-        metallic_roughness_texture: None, // grayscale rough jpg would drive B=metallic (black PBR surfaces)
-        perceptual_roughness: rough,
-        metallic: metal,
-        uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(uv_scale)),
-        ..default()
-    }
+    StandardMaterial { base_color: tint, perceptual_roughness: rough, metallic: metal, ..default() }
 }
 
 struct Mats {
@@ -198,12 +204,15 @@ struct Mats {
     bars: Handle<StandardMaterial>,
     hay: Handle<StandardMaterial>,
     sign: Handle<StandardMaterial>,
+    tyre: Handle<StandardMaterial>,
+    scrub: Handle<StandardMaterial>,
 }
 
 #[derive(Clone, Copy)]
 enum Kind {
     Box,
     Cyl,
+    Rock,
 }
 
 struct B<'a, 'w, 's> {
@@ -215,7 +224,8 @@ impl B<'_, '_, '_> {
     /// Spawn a prop; `solid` adds a Solid AABB (rotation-aware bound). Position is the base-centre.
     fn prop(&mut self, kind: Kind, mat: &Handle<StandardMaterial>, base: Vec3, size: Vec3, yaw: f32, solid: bool) -> Entity {
         let mesh = match kind {
-            Kind::Box => self.meshes.add(Cuboid::new(size.x, size.y, size.z)),
+            Kind::Box => self.meshes.add(crate::render::mats::metric_cuboid(size)),
+            Kind::Rock => self.meshes.add(rock_mesh((base.x * 13.0 + base.z * 7.0) as u32, size)),
             Kind::Cyl => self.meshes.add(Cylinder::new(size.x * 0.5, size.y)),
         };
         let y = base.y + height(base.x, base.z).max(0.0) * 0.0 + size.y * 0.5;
@@ -232,6 +242,75 @@ impl B<'_, '_, '_> {
             e.insert(Solid { half });
         }
         e.id()
+    }
+}
+
+/// Displaced, faceted rock blob occupying `size` (centred at origin, flat base, optional mesa top).
+fn rock_mesh(seed: u32, size: Vec3) -> Mesh {
+    let mut m: Mesh = Sphere::new(1.0).mesh().ico(4).unwrap();
+    m.duplicate_vertices();
+    let s = seed as f32 * 0.37;
+    let half = size * 0.5;
+    if let Some(VertexAttributeValues::Float32x3(p)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
+        for v in p.iter_mut() {
+            let d = Vec3::from(*v);
+            let n1 = fbm(d.x * 2.2 + d.y * 1.3 + s, d.z * 2.2 + d.y * 2.1 + s) - 0.5;
+            let n2 = vnoise(d.x * 7.0 + d.y * 3.0 + s, d.z * 7.0 + d.y * 5.0) - 0.5;
+            let r = 1.0 + n1 * 0.9 + n2 * 0.18;
+            let mut q = d * r * half;
+            q.y = q.y.max(-half.y * 0.9);
+            if size.y > 7.0 { q.y = q.y.min(half.y * 0.72 + n2 * 1.5); }
+            *v = q.to_array();
+        }
+    }
+    m.compute_flat_normals();
+    let uv: Vec<[f32; 2]> = match (m.attribute(Mesh::ATTRIBUTE_POSITION), m.attribute(Mesh::ATTRIBUTE_NORMAL)) {
+        (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) => p
+            .iter()
+            .zip(n.iter())
+            .map(|(p, n)| {
+                if n[0].abs() > n[1].abs() && n[0].abs() > n[2].abs() { [p[2], -p[1]] } else if n[1].abs() > n[2].abs() { [p[0], p[2]] } else { [p[0], -p[1]] }
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m
+}
+
+impl B<'_, '_, '_> {
+    fn part(&mut self, parent: Entity, mesh: Mesh, mat: &Handle<StandardMaterial>, t: Transform) {
+        let h = self.meshes.add(mesh);
+        self.c.spawn((Mesh3d(h), MeshMaterial3d(mat.clone()), t, ChildOf(parent)));
+    }
+
+    /// Wrecked car (shared prop), some tilted / missing a wheel.
+    fn car(&mut self, m: &Mats, body: &Handle<StandardMaterial>, pos: Vec3, yaw: f32, i: usize) {
+        let pm = crate::render::props::PropMats { glass: m.bars.clone(), tyre: m.tyre.clone(), trim: m.bars.clone(), lamp: m.sign.clone() };
+        crate::render::props::car(self.c, self.meshes, &pm, body, pos, yaw, if i % 3 == 0 { 0.06 } else { 0.0 }, i % 3, i % 4 == 1);
+    }
+
+    fn branch(&mut self, parent: Entity, mat: &Handle<StandardMaterial>, from: Vec3, dir: Vec3, len: f32, r: f32, depth: u32, rng: &mut Rng) {
+        let mid = from + dir * len * 0.5;
+        self.part(parent, ConicalFrustum { radius_top: r * 0.45, radius_bottom: r, height: len }.mesh().build(), mat, Transform::from_translation(mid).with_rotation(Quat::from_rotation_arc(Vec3::Y, dir)));
+        if depth == 0 { return; }
+        let tip = from + dir * len;
+        for _ in 0..2 {
+            let side = Quat::from_rotation_y(rng.range(0.0, TAU)) * Vec3::X;
+            let nd = (dir + side * rng.range(0.5, 1.0)).normalize();
+            self.branch(parent, mat, tip - dir * len * 0.15, nd, len * rng.range(0.55, 0.75), r * 0.55, depth - 1, rng);
+        }
+    }
+
+    fn tree(&mut self, mat: &Handle<StandardMaterial>, base: Vec3, h: f32, yaw: f32, rng: &mut Rng) {
+        let root = self.c.spawn((Transform::from_translation(base).with_rotation(Quat::from_rotation_y(yaw)), Visibility::default(), LevelEntity)).id();
+        self.branch(root, mat, Vec3::ZERO, Vec3::new(0.04, 1.0, 0.02).normalize(), h * 0.6, 0.22, 0, rng);
+        for k in 0..4 {
+            let ang = k as f32 * 1.7 + rng.range(0.0, 1.0);
+            let dir = Vec3::new(ang.cos() * 0.7, 1.0, ang.sin() * 0.7).normalize();
+            self.branch(root, mat, Vec3::Y * h * (0.35 + 0.1 * k as f32), dir, h * rng.range(0.45, 0.65), 0.1, 2, rng);
+        }
+        self.c.spawn((Transform::from_translation(base + Vec3::Y * h * 0.3), Solid { half: Vec3::new(0.2, h * 0.3, 0.2) }, LevelEntity));
     }
 }
 
@@ -252,84 +331,67 @@ fn build_desert(
     let mut rng = Rng(0xC0FFEE_u64);
     let a = &*assets;
 
-    // Ground
-    let ground = materials.add(pbr(a, &["sand", "ground", "dirt", "desert"], Color::srgb(0.85, 0.7, 0.5), 0.95, 0.0, 1.0));
-    let mut gm = materials.get(&ground).cloned().unwrap_or_default();
-    gm.base_color = if gm.base_color_texture.is_some() { Color::srgb(1.0, 0.85, 0.65) } else { Color::WHITE }; // vertex colors multiply
-    let ground = materials.add(gm);
-    commands.spawn((Mesh3d(meshes.add(build_terrain())), MeshMaterial3d(ground), Transform::default(), LevelEntity));
+    // Ground: sand with vertex-colour dirt/rock variation, a cracked highway, and a far plane to the horizon.
+    let ground = materials.add(pbr(a, &["sand_dune"], Color::srgb(1.0, 0.9, 0.8), 1.0, 0.0, 1.0 / 5.0));
+    commands.spawn((Mesh3d(meshes.add(build_terrain())), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
+    let far_mat = {
+        let mut g = materials.get(&ground).cloned().unwrap_or_default();
+        g.base_color = Color::srgb(0.8, 0.72, 0.62);
+        g.uv_transform = bevy::math::Affine2::from_scale(Vec2::splat(6000.0 / 5.0));
+        materials.add(g)
+    };
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(6000.0, 6000.0))),
+        MeshMaterial3d(far_mat),
+        Transform::from_xyz(0.0, -0.35, 0.0),
+        bevy::light::NotShadowCaster,
+        LevelEntity,
+    ));
+    let road_mat = materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(0.75, 0.72, 0.7), 1.0, 0.0, 1.0));
+    commands.spawn((Mesh3d(meshes.add(build_road())), MeshMaterial3d(road_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
 
     let m = Mats {
-        rust: materials.add(pbr(a, &["rust", "metal", "rusty_metal"], Color::srgb(0.45, 0.22, 0.12), 0.75, 0.6, 1.0)),
-        rust2: materials.add(pbr(a, &["rust2", "rust", "metal"], Color::srgb(0.30, 0.30, 0.28), 0.8, 0.5, 1.0)),
-        rock: materials.add(pbr(a, &["rock", "cliff", "stone"], Color::srgb(0.55, 0.38, 0.27), 0.95, 0.0, 2.0)),
-        wood: materials.add(pbr(a, &["wood", "planks"], Color::srgb(0.30, 0.22, 0.15), 0.9, 0.0, 1.0)),
-        concrete: materials.add(pbr(a, &["concrete", "plaster"], Color::srgb(0.55, 0.52, 0.47), 0.9, 0.0, 1.0)),
+        rust: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.85, 0.72, 0.65), 0.6, 0.4, 0.4)),
+        rust2: materials.add(pbr(a, &["rusted_corrugated_metal"], Color::srgb(0.8, 0.75, 0.7), 0.7, 0.45, 0.35)),
+        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.95, 0.8, 0.7), 1.0, 0.0, 0.18)),
+        wood: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.38, 0.32, 0.28), 1.0, 0.0, 0.5)),
+        concrete: materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(1.1, 1.05, 0.95), 1.0, 0.0, 0.25)),
         barrel: materials.add(StandardMaterial { base_color: Color::srgb(0.25, 0.28, 0.2), perceptual_roughness: 0.6, metallic: 0.7, ..default() }),
         glow: materials.add(StandardMaterial {
             base_color: Color::srgb(0.2, 0.9, 0.2),
-            emissive: LinearRgba::rgb(2.0, 14.0, 1.5),
+            emissive: crate::render::mats::glow(1.0, 6.0, 0.6),
             perceptual_roughness: 0.3,
             ..default()
         }),
         cheese: materials.add(StandardMaterial {
             base_color: Color::srgb(0.7, 0.9, 0.15),
-            emissive: LinearRgba::rgb(1.5, 6.0, 0.2),
+            emissive: crate::render::mats::glow(0.3, 1.3, 0.04),
             perceptual_roughness: 0.4,
             ..default()
         }),
         bars: materials.add(StandardMaterial { base_color: Color::srgb(0.2, 0.2, 0.22), metallic: 0.9, perceptual_roughness: 0.4, ..default() }),
         hay: materials.add(StandardMaterial { base_color: Color::srgb(0.55, 0.42, 0.2), perceptual_roughness: 1.0, ..default() }),
+        scrub: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.42, 0.36, 0.22), 1.0, 0.0, 1.5)),
+        tyre: materials.add(StandardMaterial { base_color: Color::srgb(0.03, 0.03, 0.03), perceptual_roughness: 0.9, ..default() }),
         sign: materials.add(StandardMaterial {
             base_color: Color::srgb(0.9, 0.75, 0.1),
-            emissive: LinearRgba::rgb(0.6, 0.45, 0.0),
+            emissive: crate::render::mats::glow(0.6, 0.45, 0.0),
             perceptual_roughness: 0.6,
             ..default()
         }),
     };
 
-    // ---- lighting ----
-    let sun_dir = Vec3::new(-0.6, -0.22, -0.55).normalize();
+    // ---- lighting: sun + sky come from the HDRI (render/sky.rs); the sun direction is derived from it ----
+    let sun_dir = Vec3::new(-0.6, -0.3, -0.55).normalize();
     commands.spawn((
-        DirectionalLight {
-            color: Color::srgb(1.0, 0.62, 0.32),
-            illuminance: 12_000.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
+        DirectionalLight { illuminance: 60_000.0, shadow_maps_enabled: true, ..default() },
         Transform::default().looking_to(sun_dir, Vec3::Y),
         VolumetricLight,
         LevelEntity,
     ));
-    commands.insert_resource(GlobalAmbientLight { color: Color::srgb(1.0, 0.7, 0.5), brightness: 250.0, ..default() });
-    // Sky dome (procedural gradient; unlit) + sun disc
-    commands.spawn((
-        Mesh3d(meshes.add(sky_dome())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            unlit: true,
-            cull_mode: None,
-            fog_enabled: false,
-            ..default()
-        })),
-        Transform::default(),
-        LevelEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Sphere::new(35.0))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::BLACK,
-            emissive: LinearRgba::rgb(60.0, 28.0, 8.0),
-            unlit: true,
-            fog_enabled: false,
-            ..default()
-        })),
-        Transform::from_translation(-sun_dir * 800.0),
-        LevelEntity,
-    ));
     // dust haze
     commands.spawn((
-        FogVolume { fog_color: Color::srgb(0.9, 0.6, 0.35), density_factor: 0.012, ..default() },
+        FogVolume { fog_color: Color::srgb(0.95, 0.65, 0.4), density_factor: 0.003, scattering: 0.4, ..default() },
         Transform::from_scale(Vec3::new(400.0, 14.0, 400.0)).with_translation(Vec3::Y * 6.0),
         LevelEntity,
     ));
@@ -342,7 +404,7 @@ fn build_desert(
     for i in 0..28 {
         let ang = i as f32 / 28.0 * TAU;
         let p = JESSE + Vec3::new(ang.cos() * 17.0, 0.0, ang.sin() * 17.0);
-        let id = b.prop(Kind::Box, &m.rock, p, Vec3::new(5.5, rim_h + rng.range(0.0, 1.6), 3.0), -ang, false);
+        let id = b.prop(Kind::Rock, &m.rock, p, Vec3::new(5.5, rim_h * 2.0 + rng.range(0.5, 2.6), 3.6), -ang, false);
         b.c.entity(id).insert(Solid { half: Vec3::new(2.8, 1.0, 2.8) });
     }
     // glowing wheel (flat so floor stays y=0) with wedge cuts
@@ -353,9 +415,9 @@ fn build_desert(
         b.prop(Kind::Cyl, &m.glow, p, Vec3::new(2.2, 0.55, 2.2), 0.0, false);
     }
     let glow_light = b.c.spawn((
-        PointLight { color: Color::srgb(0.4, 1.0, 0.3), intensity: 2_000_000.0, range: 60.0, shadow_maps_enabled: false, ..default() },
+        PointLight { color: Color::srgb(0.4, 1.0, 0.3), intensity: 600_000.0, range: 60.0, shadow_maps_enabled: false, ..default() },
         Transform::from_translation(JESSE + Vec3::Y * 6.0),
-        GlowPulse { base: 2_000_000.0, phase: 0.0 },
+        GlowPulse { base: 600_000.0, phase: 0.0 },
         LevelEntity,
     )).id();
     let _ = glow_light;
@@ -388,30 +450,26 @@ fn build_desert(
         b.prop(Kind::Cyl, &m.rust2, p + Vec3::new(3.0, 0.0, 0.0), Vec3::new(0.5, 9.0, 0.5), 0.0, true);
         b.prop(Kind::Box, &m.sign, p + Vec3::new(1.5, 7.0, 0.0), Vec3::new(8.0, 4.0, 0.3), yaw * 0.0, false);
     }
-    // crashed bus
+    // crashed bus (corrugated shell, window band, flat tyres)
     let bus = Vec3::new(35.0, 0.0, -75.0);
-    b.prop(Kind::Box, &m.sign, bus, Vec3::new(2.6, 2.8, 11.0), 0.5, true);
+    b.prop(Kind::Box, &m.rust2, bus + Vec3::Y * 0.5, Vec3::new(2.6, 2.3, 11.0), 0.5, true);
+    b.prop(Kind::Box, &m.bars, bus + Vec3::Y * 1.5, Vec3::new(2.64, 0.7, 10.2), 0.5, false);
     b.prop(Kind::Box, &m.rust, bus + Vec3::new(0.0, 2.8, 0.0), Vec3::new(2.5, 0.2, 10.8), 0.5, false);
 
     // wrecked cars
-    let car_pts = [(-20.0, 30.0), (22.0, 18.0), (-60.0, -15.0), (10.0, -40.0), (-35.0, -110.0), (55.0, -140.0), (-80.0, -90.0), (70.0, 45.0)];
+    let car_pts = [(-20.0, 30.0), (22.0, 18.0), (-60.0, -15.0), (10.0, -40.0), (-35.0, -110.0), (55.0, -140.0), (-80.0, -90.0), (70.0, 45.0), (road_x(10.0) + 7.0, 10.0), (road_x(-60.0) - 6.0, -60.0), (road_x(-100.0) + 2.5, -100.0)];
     for (i, (x, z)) in car_pts.iter().enumerate() {
         let yaw = rng.range(0.0, PI);
         let mat = if i % 2 == 0 { &m.rust } else { &m.rust2 };
-        let p = Vec3::new(*x, 0.0, *z);
-        b.prop(Kind::Box, mat, p, Vec3::new(1.9, 0.9, 4.4), yaw, true);
-        b.prop(Kind::Box, mat, p + Vec3::new(0.0, 0.9, 0.0), Vec3::new(1.7, 0.7, 2.2), yaw, false);
+        b.car(&m, mat, Vec3::new(*x, 0.0, *z), yaw, i);
     }
 
-    // dead trees
-    for _ in 0..24 {
+    // dead trees (tapered trunks, forked branches)
+    for _ in 0..30 {
         let (x, z) = (rng.range(-90.0, 90.0), rng.range(-170.0, 75.0));
-        if (x * x + (z + 150.0).powi(2)) < 600.0 || (x * x + (z - 55.0).powi(2)) < 100.0 { continue; }
-        let h = rng.range(3.0, 6.0);
-        b.prop(Kind::Cyl, &m.wood, Vec3::new(x, 0.0, z), Vec3::new(0.35, h, 0.35), 0.0, true);
-        let yaw = rng.range(0.0, TAU);
-        let id = b.prop(Kind::Box, &m.wood, Vec3::new(x, h * 0.7, z), Vec3::new(2.2, 0.15, 0.15), yaw, false);
-        b.c.entity(id).insert(Transform::from_xyz(x, h * 0.8, z).with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_z(0.5)));
+        if (x * x + (z + 150.0).powi(2)) < 600.0 || (x * x + (z - 55.0).powi(2)) < 100.0 || (x - road_x(z)).abs() < 7.0 { continue; }
+        let h = rng.range(3.5, 7.0);
+        b.tree(&m.wood, Vec3::new(x, 0.0, z), h, rng.range(0.0, TAU), &mut rng);
     }
 
     // power-line poles along x=-80 and spanning
@@ -442,14 +500,40 @@ fn build_desert(
         let p = Vec3::new(ang.cos() * r * 0.85, 0.0, -50.0 + ang.sin() * r * 1.25);
         if p.z > 85.0 || p.z < -178.0 { continue; }
         let sz = Vec3::new(rng.range(8.0, 22.0), rng.range(8.0, 26.0), rng.range(8.0, 22.0));
-        b.prop(Kind::Box, &m.rock, p, sz, rng.range(0.0, PI), true);
+        b.prop(Kind::Rock, &m.rock, p, sz, rng.range(0.0, PI), true);
     }
     // scattered boulders inside the arena
     for _ in 0..22 {
         let (x, z) = (rng.range(-85.0, 85.0), rng.range(-170.0, 70.0));
         if (x * x + (z + 150.0).powi(2)) < 900.0 || (x * x + (z - 55.0).powi(2)) < 225.0 { continue; }
         let s = rng.range(1.2, 3.5);
-        b.prop(Kind::Box, &m.rock, Vec3::new(x, 0.0, z), Vec3::new(s * 1.4, s, s), rng.range(0.0, PI), true);
+        b.prop(Kind::Rock, &m.rock, Vec3::new(x, 0.0, z), Vec3::new(s * 1.6, s * 1.1, s * 1.3), rng.range(0.0, PI), true);
+        if rng.next() < 0.5 { b.prop(Kind::Rock, &m.rock, Vec3::new(x + s, 0.0, z + 0.6 * s), Vec3::new(s * 0.7, s * 0.5, s * 0.6), rng.range(0.0, PI), false); }
+    }
+
+    // ground clutter: shared small rocks and dry scrub clumps scattered across the arena (batched by handle)
+    let pebble_meshes: Vec<Handle<Mesh>> = (0..6).map(|i| b.meshes.add(rock_mesh(100 + i * 7, Vec3::new(1.0, 0.7, 0.9)))).collect();
+    for i in 0..420 {
+        let (x, z) = (rng.range(-90.0, 90.0), rng.range(-175.0, 78.0));
+        if (x - road_x(z)).abs() < 5.0 && rng.next() < 0.9 { continue; }
+        let s = rng.range(0.15, 0.9) * if rng.next() < 0.12 { 2.5 } else { 1.0 };
+        b.c.spawn((
+            Mesh3d(pebble_meshes[i % 6].clone()),
+            MeshMaterial3d(m.rock.clone()),
+            Transform::from_xyz(x, s * 0.2, z).with_rotation(Quat::from_rotation_y(rng.range(0.0, TAU))).with_scale(Vec3::new(s * 1.3, s, s)),
+            LevelEntity,
+        ));
+    }
+    let bush_mesh = b.meshes.add(rock_mesh(900, Vec3::new(1.0, 0.8, 1.0)));
+    for _ in 0..140 {
+        let (x, z) = (rng.range(-90.0, 90.0), rng.range(-175.0, 78.0));
+        let s = rng.range(0.4, 1.1);
+        b.c.spawn((
+            Mesh3d(bush_mesh.clone()),
+            MeshMaterial3d(m.scrub.clone()),
+            Transform::from_xyz(x, s * 0.3, z).with_rotation(Quat::from_rotation_y(rng.range(0.0, TAU))).with_scale(Vec3::new(s, s * 0.7, s)),
+            LevelEntity,
+        ));
     }
 
     // tumbleweeds

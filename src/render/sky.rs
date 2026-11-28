@@ -97,6 +97,7 @@ fn sky_build(mut sky: ResMut<SkyState>, mut images: ResMut<Assets<Image>>, mut p
         preset.sun_dir = dir;
     }
 
+    let sun_axis = if preset.sun_from_sky { sun_to } else { -preset.sun_dir };
     const N: usize = 512;
     let mut data: Vec<u8> = Vec::with_capacity(N * N * 6 * 8);
     let inv_yaw = yaw.inverse();
@@ -113,7 +114,19 @@ fn sky_build(mut sky: ResMut<SkyState>, mut images: ResMut<Assets<Image>>, mut p
                     4 => Vec3::new(s, -t, 1.0),
                     _ => Vec3::new(-s, -t, -1.0),
                 };
-                let c = sample(&px, w, hh, inv_yaw * d.normalize());
+                let dw = Vec3::new(d.x, d.y, -d.z).normalize(); // Bevy cube sampling is mirrored in z vs world
+                let mut c = sample(&px, w, hh, inv_yaw * dw);
+                let hz = (-dw.y.max(0.0) * 6.0).exp();
+                let tint = Vec3::ONE.lerp(preset.sky_tint, hz);
+                for k in 0..3 { c[k] *= tint[k]; }
+                if preset.sky_sun_gain > 0.0 {
+                    let ang = dw.dot(sun_axis).clamp(-1.0, 1.0).acos();
+                    let core = (-(ang / 0.04).powi(2)).exp() + 0.08 * (-(ang / 0.4)).exp() + 0.015 * (-(ang / 1.2)).exp();
+                    let sc = preset.sun_color.to_linear();
+                    c[0] += sc.red * preset.sky_sun_gain * core;
+                    c[1] += sc.green * preset.sky_sun_gain * core;
+                    c[2] += sc.blue * preset.sky_sun_gain * core;
+                }
                 let cl = preset.sky_clamp;
                 for v in [c[0].min(cl), c[1].min(cl), c[2].min(cl), 1.0] {
                     data.extend_from_slice(&f32_to_f16(v).to_le_bytes());

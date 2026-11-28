@@ -251,20 +251,20 @@ fn spawn_player(
         tracer_mesh: meshes.add(Cuboid::new(0.015, 0.015, 1.0)),
         tracer_mat: mats.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.9, 0.3),
-            emissive: LinearRgba::rgb(12.0, 9.0, 1.5),
+            emissive: crate::render::mats::glow(12.0, 9.0, 1.5),
             unlit: true,
             ..default()
         }),
         spark_mesh: meshes.add(Cuboid::new(0.05, 0.05, 0.05)),
         spark_mat: mats.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.8, 0.2),
-            emissive: LinearRgba::rgb(8.0, 5.0, 0.5),
+            emissive: crate::render::mats::glow(8.0, 5.0, 0.5),
             unlit: true,
             ..default()
         }),
         blood_mat: mats.add(StandardMaterial {
             base_color: Color::srgb(0.7, 0.1, 0.05),
-            emissive: LinearRgba::rgb(2.0, 0.2, 0.1),
+            emissive: crate::render::mats::glow(2.0, 0.2, 0.1),
             unlit: true,
             ..default()
         }),
@@ -284,7 +284,7 @@ fn spawn_player(
     });
     let cheese = mats.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.8, 0.1),
-        emissive: LinearRgba::rgb(3.0, 2.0, 0.1),
+        emissive: crate::render::mats::glow(7.0, 3.2, 0.1),
         perceptual_roughness: 0.2,
         ..default()
     });
@@ -295,7 +295,7 @@ fn spawn_player(
     });
     let flash_mat = mats.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.9, 0.4),
-        emissive: LinearRgba::rgb(30.0, 22.0, 4.0),
+        emissive: crate::render::mats::glow(30.0, 22.0, 4.0),
         unlit: true,
         ..default()
     });
@@ -323,31 +323,51 @@ fn spawn_player(
 
     // Viewmodel: blaster built from primitives.
     let vm = commands
-        .spawn((ViewModel, Transform::from_xyz(0.26, -0.25, -0.55), Visibility::default(), ChildOf(cam)))
+        .spawn((ViewModel, Transform::from_xyz(0.26, -0.25, -0.55).with_scale(Vec3::splat(0.85)), Visibility::default(), ChildOf(cam)))
         .id();
     let mut part = |mesh: Mesh, mat: &Handle<StandardMaterial>, t: Transform| {
         let h = meshes.add(mesh);
         commands.spawn((Mesh3d(h), MeshMaterial3d(mat.clone()), t, ChildOf(vm)));
     };
-    // body
-    part(Cuboid::new(0.09, 0.12, 0.38).into(), &metal, Transform::from_xyz(0.0, 0.0, 0.0));
-    // barrel
-    part(
-        Cylinder::new(0.028, 0.4).into(),
-        &dark,
-        Transform::from_xyz(0.0, 0.03, -0.36).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-    );
-    // cheese canister (glowing)
-    part(
-        Cylinder::new(0.05, 0.22).into(),
-        &cheese,
-        Transform::from_xyz(0.0, 0.1, -0.02).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-    );
-    // grip
-    part(Cuboid::new(0.06, 0.16, 0.07).into(), &dark, Transform::from_xyz(0.0, -0.13, 0.12).with_rotation(Quat::from_rotation_x(0.25)));
+    use std::f32::consts::FRAC_PI_2;
+    let rx = Quat::from_rotation_x(FRAC_PI_2);
+    let brass = mats.add(StandardMaterial { base_color: Color::srgb(0.85, 0.62, 0.22), metallic: 1.0, perceptual_roughness: 0.28, ..default() });
+    let rubber = mats.add(StandardMaterial { base_color: Color::srgb(0.035, 0.035, 0.04), perceptual_roughness: 0.92, ..default() });
+    let glass = mats.add(StandardMaterial { base_color: Color::srgba(0.7, 0.9, 1.0, 0.22), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.04, reflectance: 0.7, ..default() });
+    let gauge = mats.add(StandardMaterial { base_color: Color::srgb(0.1, 0.8, 0.2), emissive: crate::render::mats::glow(0.3, 3.0, 0.4), ..default() });
+    let wedge = mats.add(StandardMaterial { base_color: Color::srgb(0.9, 0.55, 0.05), perceptual_roughness: 0.5, ..default() });
+    // receiver (two-part: lower body + upper slide) with top rail and ejection port
+    part(Cuboid::new(0.075, 0.07, 0.36).into(), &metal, Transform::from_xyz(0.0, -0.02, 0.0));
+    part(Cuboid::new(0.062, 0.05, 0.34).into(), &dark, Transform::from_xyz(0.0, 0.035, -0.01));
+    part(Cuboid::new(0.02, 0.012, 0.30).into(), &metal, Transform::from_xyz(0.0, 0.066, -0.01)); // rail
+    for i in 0..5 {
+        part(Cuboid::new(0.066, 0.012, 0.012).into(), &dark, Transform::from_xyz(0.0, 0.0, 0.15 - i as f32 * 0.022)); // rear serrations
+    }
+    // barrel shroud + ribs + inner barrel + brass muzzle
+    part(Cylinder::new(0.034, 0.30).into(), &metal, Transform::from_xyz(0.0, 0.01, -0.33).with_rotation(rx));
+    for i in 0..4 {
+        part(Cylinder::new(0.038, 0.014).into(), &dark, Transform::from_xyz(0.0, 0.01, -0.22 - i as f32 * 0.07).with_rotation(rx));
+    }
+    part(Cylinder::new(0.02, 0.12).into(), &dark, Transform::from_xyz(0.0, 0.01, -0.54).with_rotation(rx));
+    part(Cylinder::new(0.03, 0.03).into(), &brass, Transform::from_xyz(0.0, 0.01, -0.6).with_rotation(rx));
+    // cheese cell: glass tube on top, glowing core, brass end caps, wedge magazine below
+    part(Cylinder::new(0.034, 0.20).into(), &glass, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
+    part(Cylinder::new(0.022, 0.19).into(), &cheese, Transform::from_xyz(0.0, 0.1, -0.06).with_rotation(rx));
+    for z in [0.045, -0.165] {
+        part(Cylinder::new(0.038, 0.02).into(), &brass, Transform::from_xyz(0.0, 0.1, z).with_rotation(rx));
+    }
+    part(Cuboid::new(0.01, 0.04, 0.03).into(), &dark, Transform::from_xyz(0.0, 0.07, 0.0)); // cell bracket
+    part(Cuboid::new(0.01, 0.04, 0.03).into(), &dark, Transform::from_xyz(0.0, 0.07, -0.12));
+    part(Cylinder::new(0.055, 0.075).mesh().resolution(3).build(), &wedge, Transform::from_xyz(0.0, -0.095, -0.07).with_rotation(Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_z(0.0)));
+    // pressure gauge on the side
+    part(Cylinder::new(0.016, 0.01).into(), &gauge, Transform::from_xyz(0.04, 0.01, 0.06).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
+    // grip, trigger guard, stock
+    part(Cuboid::new(0.05, 0.15, 0.06).into(), &rubber, Transform::from_xyz(0.0, -0.13, 0.12).with_rotation(Quat::from_rotation_x(0.28)));
+    part(Torus::new(0.012, 0.03).into(), &metal, Transform::from_xyz(0.0, -0.075, 0.04).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
+    part(Cuboid::new(0.05, 0.09, 0.14).into(), &rubber, Transform::from_xyz(0.0, -0.01, 0.24));
     // paws
-    part(Sphere::new(0.06).into(), &fur, Transform::from_xyz(-0.01, -0.17, 0.1).with_scale(Vec3::new(1.0, 0.8, 1.3)));
-    part(Sphere::new(0.055).into(), &fur, Transform::from_xyz(-0.03, -0.04, -0.2).with_scale(Vec3::new(1.0, 0.8, 1.3)));
+    part(Sphere::new(0.055).into(), &fur, Transform::from_xyz(-0.005, -0.19, 0.115).with_scale(Vec3::new(1.0, 0.9, 1.2)));
+    part(Sphere::new(0.05).into(), &fur, Transform::from_xyz(-0.03, -0.045, -0.19).with_scale(Vec3::new(1.0, 0.8, 1.3)));
     // muzzle flash
     let flash_mesh = meshes.add(Sphere::new(0.07));
     commands.spawn((

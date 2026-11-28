@@ -69,8 +69,8 @@ fn spawn_cheese(
     pos: Vec3, kind: CheeseKind,
 ) {
     let (base, emis, light) = match kind {
-        CheeseKind::Good => (Color::srgb(0.95, 0.75, 0.15), LinearRgba::rgb(0.25, 0.15, 0.0), None),
-        CheeseKind::Radioactive => (Color::srgb(0.35, 0.9, 0.2), LinearRgba::rgb(0.8, 4.0, 0.4), Some(Color::srgb(0.4, 1.0, 0.3))),
+        CheeseKind::Good => (Color::srgb(0.95, 0.75, 0.15), crate::render::mats::glow(0.25, 0.15, 0.0), None),
+        CheeseKind::Radioactive => (Color::srgb(0.35, 0.9, 0.2), crate::render::mats::glow(0.8, 4.0, 0.4), Some(Color::srgb(0.4, 1.0, 0.3))),
     };
     let body_mat = mats.add(StandardMaterial { base_color: base, emissive: emis, perceptual_roughness: 0.55, ..default() });
     let hole_mat = mats.add(StandardMaterial { base_color: Color::srgb(0.25, 0.15, 0.02), perceptual_roughness: 1.0, ..default() });

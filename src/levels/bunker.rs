@@ -163,11 +163,13 @@ struct Mats {
     pipe: Handle<StandardMaterial>,
     bars: Handle<StandardMaterial>,
     amber: Handle<StandardMaterial>,
+    strip: Handle<StandardMaterial>,
     red: Handle<StandardMaterial>,
 }
 
 fn tex_exists(name: &str, kind: &str) -> bool {
     std::path::Path::new(&format!("assets/textures/bunker/{name}_{kind}.jpg")).exists()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("assets/textures/bunker/{name}_{kind}.jpg")).exists()
 }
 
 fn repeat_settings(s: &mut ImageLoaderSettings) {
@@ -232,9 +234,9 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
     let hz = images.add(hazard_image());
     let solid = |c: Color, r: f32, me: f32| StandardMaterial { base_color: c, perceptual_roughness: r, metallic: me, ..default() };
     Mats {
-        concrete: pbr(server, m, "concrete", Color::srgb(0.30, 0.30, 0.29), 0.92, 0.0),
-        floor: pbr(server, m, "floor", Color::srgb(0.19, 0.19, 0.18), 0.8, 0.05),
-        metal: pbr(server, m, "metal", Color::srgb(0.38, 0.40, 0.42), 0.45, 0.85),
+        concrete: pbr(server, m, "concrete_wall", Color::srgb(0.75, 0.78, 0.76), 1.0, 0.0),
+        floor: pbr(server, m, "concrete_floor", Color::srgb(0.7, 0.72, 0.7), 1.0, 0.0),
+        metal: pbr(server, m, "metal_plate_riveted", Color::srgb(0.7, 0.75, 0.78), 0.45, 0.85),
         dark_metal: m.add(solid(Color::srgb(0.10, 0.11, 0.12), 0.5, 0.9)),
         hazard: m.add(StandardMaterial {
             base_color_texture: Some(hz),
@@ -259,7 +261,7 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
         crate_m: m.add(solid(Color::srgb(0.32, 0.24, 0.14), 0.85, 0.0)),
         cheese_green: m.add(StandardMaterial {
             base_color: Color::srgb(0.25, 0.9, 0.2),
-            emissive: LinearRgba::rgb(0.8, 6.0, 0.5),
+            emissive: crate::render::mats::glow(0.8, 6.0, 0.5),
             perceptual_roughness: 0.3,
             ..default()
         }),
@@ -271,19 +273,20 @@ fn make_mats(server: &AssetServer, m: &mut Assets<StandardMaterial>, images: &mu
         }),
         screen: m.add(StandardMaterial {
             base_color: Color::BLACK,
-            emissive: LinearRgba::rgb(0.1, 1.2, 0.3),
+            emissive: crate::render::mats::glow(0.1, 1.2, 0.3),
             ..default()
         }),
-        pipe: m.add(solid(Color::srgb(0.45, 0.30, 0.18), 0.4, 0.9)),
+        pipe: pbr(server, m, "rusty_pipe", Color::srgb(0.9, 0.8, 0.75), 0.5, 0.7),
         bars: m.add(solid(Color::srgb(0.2, 0.2, 0.22), 0.5, 0.9)),
+        strip: m.add(StandardMaterial { base_color: Color::srgb(0.85, 0.95, 1.0), emissive: crate::render::mats::glow(2.2, 2.5, 2.6), ..default() }),
         amber: m.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.5, 0.1),
-            emissive: LinearRgba::rgb(8.0, 3.0, 0.3),
+            emissive: crate::render::mats::glow(8.0, 3.0, 0.3),
             ..default()
         }),
         red: m.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.1, 0.05),
-            emissive: LinearRgba::rgb(10.0, 0.4, 0.2),
+            emissive: crate::render::mats::glow(10.0, 0.4, 0.2),
             ..default()
         }),
     }
@@ -397,7 +400,7 @@ fn build_bunker(
 
     // Dark ambient.
     ambient.color = Color::srgb(0.35, 0.42, 0.5);
-    ambient.brightness = 6.0;
+    ambient.brightness = 3.0;
 
     // Floor (not solid) and ceiling slab.
     let (floor_m, conc_m) = (b.m.floor.clone(), b.m.concrete.clone());
@@ -449,6 +452,18 @@ fn build_bunker(
         b.cyl(c - off + Vec3::Y * 3.2, 0.09, len, rot, &pipe, false);
         let line = if horiz { Vec3::new(len, 0.02, 0.25) } else { Vec3::new(0.25, 0.02, len) };
         b.cube(c + Vec3::Y * 0.012, line, &hz, false);
+        // fluorescent strips along the corridor (cool white, some dead/flickering)
+        let strip_m = b.m.strip.clone();
+        let nstrip = (len / 9.0).max(1.0) as i32;
+        for k in 0..nstrip {
+            let f = (k as f32 + 0.5) / nstrip as f32 - 0.5;
+            let along = if horiz { Vec3::new(f * len, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, f * len) };
+            let sz = if horiz { Vec3::new(1.6, 0.06, 0.3) } else { Vec3::new(0.3, 0.06, 1.6) };
+            b.cube(c + along + Vec3::Y * 3.9, sz, &strip_m, false);
+            let seed = i as f32 * 5.1 + k as f32 * 2.3;
+            b.point(c + along + Vec3::Y * 3.5, Color::srgb(0.75, 0.9, 1.0), 70_000.0, 13.0, false,
+                if (i + k as usize) % 3 == 1 { Some(Flicker { base: 70_000.0, seed, speed: 11.0, dead_chance: 0.35 }) } else { None });
+        }
         // emergency light in the corridor
         let amber = b.m.amber.clone();
         b.cube(c + Vec3::Y * 3.85, Vec3::new(0.3, 0.12, 0.3), &amber, false);
