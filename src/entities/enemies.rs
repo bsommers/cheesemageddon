@@ -123,6 +123,76 @@ struct EnemyAssets {
     sphere: Handle<Mesh>, capsule: Handle<Mesh>, cuboid: Handle<Mesh>, cone: Handle<Mesh>, disc: Handle<Mesh>,
     fur: [Handle<StandardMaterial>; 3], skin: Handle<StandardMaterial>, eye: Handle<StandardMaterial>,
     tooth: Handle<StandardMaterial>, lump: Handle<StandardMaterial>, splat: Handle<StandardMaterial>,
+    shells: [[Handle<StandardMaterial>; 4]; 3], whisker: Handle<StandardMaterial>, tail_skin: Handle<StandardMaterial>,
+}
+
+// ---------------- procedural fur textures ----------------
+fn fur_hash(x: i32, y: i32, s: u32) -> f32 {
+    let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263) ^ s.wrapping_mul(2_246_822_519);
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+    ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
+}
+fn fur_mips(mut w: u32, mut h: u32, base: Vec<u8>) -> (Vec<u8>, u32) {
+    let (mut out, mut prev, mut lv) = (base.clone(), base, 1);
+    while w > 1 || h > 1 {
+        let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+        let mut next = vec![0u8; (nw * nh * 4) as usize];
+        for y in 0..nh { for x in 0..nw { for c in 0..4usize {
+            let mut sum = 0u32;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] { sum += prev[((((y * 2 + dy).min(h - 1)) * w + (x * 2 + dx).min(w - 1)) * 4) as usize + c] as u32; }
+            next[((y * nw + x) * 4) as usize + c] = (sum / 4) as u8;
+        } } }
+        out.extend_from_slice(&next); prev = next; w = nw; h = nh; lv += 1;
+    }
+    (out, lv)
+}
+fn fur_image(w: u32, h: u32, data: Vec<u8>, srgb: bool) -> Image {
+    use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let fmt = if srgb { TextureFormat::Rgba8UnormSrgb } else { TextureFormat::Rgba8Unorm };
+    let mut img = Image::new(Extent3d { width: w, height: h, depth_or_array_layers: 1 }, TextureDimension::D2, data.clone(), fmt, bevy::asset::RenderAssetUsages::default());
+    let (full, lv) = fur_mips(w, h, data);
+    img.data = Some(full);
+    img.texture_descriptor.mip_level_count = lv;
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear, min_filter: ImageFilterMode::Linear, mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8, ..default()
+    });
+    img
+}
+/// Strand height field, elongated along v (fur runs along the body).
+fn strand(x: u32, y: u32, w: u32, h: u32, seed: u32) -> f32 {
+    let (fx, fy) = (x as f32 / w as f32 * 48.0, y as f32 / h as f32 * 10.0);
+    let (xi, yi) = (fx.floor() as i32, fy.floor() as i32);
+    let (tx, ty) = (fx - fx.floor(), fy - fy.floor());
+    let a = fur_hash(xi, yi, seed);
+    let b = fur_hash(xi, yi + 1, seed);
+    a + (b - a) * ty * ty * (3.0 - 2.0 * ty) + 0.0 * tx
+}
+/// (albedo-variation, normal, shell-mask) textures for fur.
+fn fur_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
+    let (w, h) = (128u32, 128u32);
+    let mut alb = vec![255u8; (w * h * 4) as usize];
+    let mut nrm = vec![255u8; (w * h * 4) as usize];
+    let mut msk = vec![255u8; (w * h * 4) as usize];
+    let ht = |x: i32, y: i32| strand(x.rem_euclid(w as i32) as u32, y.rem_euclid(h as i32) as u32, w, h, 3);
+    for y in 0..h { for x in 0..w {
+        let i = ((y * w + x) * 4) as usize;
+        let v = strand(x, y, w, h, 3);
+        let patch = 0.75 + 0.5 * fur_hash((x / 20) as i32, (y / 24) as i32, 9);
+        let k = (0.55 + 0.6 * v) * patch;
+        let c = (k * 190.0).min(255.0) as u8;
+        alb[i] = c; alb[i + 1] = (c as f32 * 0.96) as u8; alb[i + 2] = (c as f32 * 0.92) as u8;
+        let (dx, dy) = ((ht(x as i32 + 1, y as i32) - ht(x as i32 - 1, y as i32)) * 2.2, (ht(x as i32, y as i32 + 1) - ht(x as i32, y as i32 - 1)) * 0.6);
+        let n = Vec3::new(-dx, -dy, 1.0).normalize();
+        nrm[i] = ((n.x * 0.5 + 0.5) * 255.0) as u8; nrm[i + 1] = ((n.y * 0.5 + 0.5) * 255.0) as u8; nrm[i + 2] = ((n.z * 0.5 + 0.5) * 255.0) as u8;
+        // shell mask: strand height in alpha (tapered by cutoff per shell), colour = lit-from-tip gradient
+        let s2 = strand(x, y, w, h, 7);
+        msk[i] = 255; msk[i + 1] = 255; msk[i + 2] = 255;
+        msk[i + 3] = (s2 * 255.0) as u8;
+    } }
+    (images.add(fur_image(w, h, alb, true)), images.add(fur_image(w, h, nrm, false)), images.add(fur_image(w, h, msk, true)))
 }
 
 pub struct EnemiesPlugin;
@@ -137,15 +207,32 @@ impl Plugin for EnemiesPlugin {
     }
 }
 
-fn init_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn init_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+    let (f_alb, f_nrm, f_msk) = fur_textures(&mut images);
+    let fur_cols = [Color::srgb(0.46, 0.38, 0.3), Color::srgb(0.9, 0.8, 0.64), Color::srgb(0.34, 0.18, 0.14)];
+    let fur = fur_cols.map(|c| mats.add(StandardMaterial {
+        base_color: c, base_color_texture: Some(f_alb.clone()), normal_map_texture: Some(f_nrm.clone()),
+        uv_transform: bevy::math::Affine2::from_scale(Vec2::new(3.0, 3.0)),
+        perceptual_roughness: 0.82, reflectance: 0.3, ..default()
+    }));
+    // fur shells: translucent-cut strand layers, slightly bigger each, getting lighter at the tips (rim sheen)
+    let shells = std::array::from_fn(|ci| std::array::from_fn(|si| {
+        let t = (si + 1) as f32 / 4.0;
+        let c = fur_cols[ci].to_linear();
+        let tip = 0.8 + 0.7 * t;
+        mats.add(StandardMaterial {
+            base_color: Color::linear_rgb(c.red * tip, c.green * tip, c.blue * tip),
+            base_color_texture: Some(f_msk.clone()),
+            uv_transform: bevy::math::Affine2::from_scale(Vec2::new(5.0, 5.0)),
+            alpha_mode: AlphaMode::Mask(0.18 + 0.2 * si as f32),
+            perceptual_roughness: 0.8, reflectance: 0.3, cull_mode: None, ..default()
+        })
+    }));
+    let whisker = mats.add(StandardMaterial { base_color: Color::srgb(0.85, 0.85, 0.8), perceptual_roughness: 0.35, ..default() });
+    let tail_skin = mats.add(StandardMaterial { base_color: Color::srgb(0.62, 0.4, 0.38), perceptual_roughness: 0.5, reflectance: 0.5, ..default() });
     let mut m = |c: Color, rough: f32, em: LinearRgba| mats.add(StandardMaterial { base_color: c, perceptual_roughness: rough, emissive: em, ..default() });
-    let fur = [
-        m(Color::srgb(0.30, 0.26, 0.22), 0.9, LinearRgba::BLACK),
-        m(Color::srgb(0.62, 0.55, 0.45), 0.85, LinearRgba::BLACK),
-        m(Color::srgb(0.22, 0.12, 0.10), 0.95, LinearRgba::BLACK),
-    ];
-    let skin = m(Color::srgb(0.75, 0.45, 0.45), 0.6, LinearRgba::BLACK);
-    let eye = m(Color::srgb(0.1, 1.0, 0.2), 0.2, crate::render::mats::glow(0.5, 6.0, 0.8));
+    let skin = m(Color::srgb(0.75, 0.45, 0.45), 0.32, LinearRgba::BLACK);
+    let eye = m(Color::srgb(0.1, 1.0, 0.2), 0.05, crate::render::mats::glow(0.25, 2.6, 0.4));
     let tooth = m(Color::srgb(0.9, 0.88, 0.7), 0.4, LinearRgba::BLACK);
     let lump = m(Color::srgb(0.25, 0.6, 0.2), 0.5, crate::render::mats::glow(0.1, 0.9, 0.1));
     let splat = m(Color::srgb(0.12, 0.3, 0.08), 0.3, crate::render::mats::glow(0.02, 0.2, 0.02));
@@ -153,7 +240,7 @@ fn init_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
         sphere: meshes.add(Sphere::new(0.5)), capsule: meshes.add(Capsule3d::new(0.5, 1.0)),
         cuboid: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), cone: meshes.add(Cone { radius: 0.5, height: 1.0 }),
         disc: meshes.add(Circle::new(1.0)),
-        fur, skin, eye, tooth, lump, splat,
+        fur, skin, eye, tooth, lump, splat, shells, whisker, tail_skin,
     });
 }
 
@@ -178,6 +265,21 @@ fn build_model(c: &mut Commands, root: Entity, kind: EnemyKind, a: &EnemyAssets)
     let x90 = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     // body
     part(c, root, &a.capsule, fur, Vec3::new(0.0, 0.2 + cfg.hunch, 0.0), x90, Vec3::new(0.26, 0.20, 0.26 + cfg.hunch));
+    for si in 0..4usize {
+        let k = 1.0 + 0.035 * (si + 1) as f32;
+        let sh = &a.shells[cfg.fur][si];
+        let e = part(c, root, &a.capsule, sh, Vec3::new(0.0, 0.2 + cfg.hunch, 0.0), x90, Vec3::new(0.26 * k, 0.20 * k, (0.26 + cfg.hunch) * k));
+        c.entity(e).insert(bevy::light::NotShadowCaster);
+        let e = part(c, root, &a.sphere, sh, Vec3::new(0.0, 0.23, -0.27), Quat::IDENTITY, Vec3::new(0.2 * k, 0.18 * k, 0.26 * k));
+        c.entity(e).insert(bevy::light::NotShadowCaster);
+    }
+    // whiskers
+    for s in [-1.0f32, 1.0] {
+        for (k, dy) in [-0.012f32, 0.0, 0.012].into_iter().enumerate() {
+            part(c, root, &a.cuboid, &a.whisker, Vec3::new(0.07 * s, 0.205 + dy, -0.47),
+                Quat::from_rotation_y(0.5 * s + 0.12 * (k as f32 - 1.0) * s) * Quat::from_rotation_z(0.08 * (k as f32 - 1.0)), Vec3::new(0.16, 0.002, 0.002));
+        }
+    }
     // head, snout, nose
     part(c, root, &a.sphere, fur, Vec3::new(0.0, 0.23, -0.27), Quat::IDENTITY, Vec3::new(0.2, 0.18, 0.26));
     part(c, root, &a.cone, fur, Vec3::new(0.0, 0.22, -0.43), Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2), Vec3::new(0.12, 0.14, 0.12));
@@ -215,7 +317,7 @@ fn build_model(c: &mut Commands, root: Entity, kind: EnemyKind, a: &EnemyAssets)
         let pos = if i == 0 { Vec3::new(0.0, 0.2, 0.24) } else { Vec3::new(0.0, 0.0, 0.12) };
         let seg = c.spawn((Transform::from_translation(pos), Visibility::default(), ChildOf(parent), TailSeg { owner: root, idx: i })).id();
         let t = cfg.tail_thick * (1.0 - i as f32 * 0.1);
-        part(c, seg, &a.capsule, &a.skin, Vec3::new(0.0, 0.0, 0.05), x90, Vec3::new(0.04 * t, 0.07, 0.04 * t));
+        part(c, seg, &a.capsule, &a.tail_skin, Vec3::new(0.0, 0.0, 0.05), x90, Vec3::new(0.04 * t, 0.07, 0.04 * t));
         parent = seg;
     }
 }

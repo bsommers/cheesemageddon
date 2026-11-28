@@ -9,7 +9,7 @@ use crate::core::*;
 
 pub struct BossPlugin;
 
-const BOSS_HEIGHT: f32 = 2.4;
+const BOSS_HEIGHT: f32 = 3.8;
 const BOSS_HP: f32 = 800.0;
 const PETE_GLB: &str = "models/perring_parkway_pete.glb";
 
@@ -161,6 +161,10 @@ fn spawn_boss(
                 PendingNormalize,
             ))
             .observe(on_scene_ready);
+            // menace: radioactive underglow + cold rim kicker that travels with him
+            p.spawn((PointLight { color: Color::srgb(0.45, 1.0, 0.3), intensity: 500_000.0, range: 9.0, shadow_maps_enabled: false, ..default() }, Transform::from_xyz(0.0, 2.6, -1.4)));
+            p.spawn((SpotLight { color: Color::srgb(0.55, 0.7, 1.0), intensity: 3_000_000.0, range: 22.0, outer_angle: 0.7, inner_angle: 0.4, shadow_maps_enabled: false, ..default() },
+                Transform::from_xyz(2.4, 5.2, 4.5).looking_at(Vec3::new(0.0, 2.0, 0.0), Vec3::Y)));
             // slam telegraph ring (flat, on ground)
             p.spawn((
                 Telegraph(true),

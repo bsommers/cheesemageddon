@@ -10,7 +10,8 @@ pub const INTERACT_RANGE: f32 = 3.0;
 pub const SAFETY_DRAIN_PER_SEC: f32 = 0.4; // of 100
 pub const OUTRO_DELAY: f32 = 3.0;
 const MODEL: &str = "models/jesse.glb";
-const MODEL_SCALE: f32 = 0.2; // ~4.5m bind-pose length -> ~0.9m cat
+const MODEL_SCALE: f32 = 0.3; // ~4.5m bind-pose length -> ~1.35m cat
+const CAGE_R: f32 = 1.15;
 
 // ---- pure math ----
 
@@ -53,50 +54,76 @@ fn spawn_jesse(
     let anim = JesseAnim { graph: graphs.add(graph), idle: nodes[0], special: nodes[1] };
 
     let cheese_mat = mats.add(StandardMaterial {
-        base_color: Color::srgb(0.6, 0.95, 0.2), emissive: crate::render::mats::glow(0.5, 1.8, 0.15),
-        perceptual_roughness: 0.4, alpha_mode: AlphaMode::Blend, ..default()
+        base_color: Color::srgb(0.5, 0.58, 0.14), emissive: crate::render::mats::glow(0.05, 0.22, 0.02),
+        perceptual_roughness: 0.3, reflectance: 0.6, clearcoat: 0.5, ..default()
     });
     let orange_mat = mats.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.55, 0.1), emissive: crate::render::mats::glow(1.8, 0.7, 0.05),
+        base_color: Color::srgb(0.62, 0.32, 0.06), emissive: crate::render::mats::glow(0.15, 0.06, 0.0),
         perceptual_roughness: 0.4, ..default()
     });
     let hole_mat = mats.add(StandardMaterial { base_color: Color::srgb(0.1, 0.12, 0.02), perceptual_roughness: 1.0, ..default() });
-    let block = meshes.add(Cuboid::new(0.3, 0.3, 0.3));
-    let hole = meshes.add(Sphere::new(0.07));
+    let bar = meshes.add(Cylinder::new(0.03, 1.6));
+    let ring = meshes.add(Torus::new(CAGE_R - 0.035, CAGE_R + 0.035));
+    let slab = meshes.add(Cylinder::new(1.28, 0.16));
+    let hole = meshes.add(Sphere::new(0.13));
+    let _ = (&cheese_mat, &orange_mat);
 
     commands.spawn((
         Jesse, LevelEntity, anim,
-        Transform::from_translation(spec.jesse_pos), Visibility::default(),
+        Transform::from_translation(spec.jesse_pos).with_rotation(Quat::from_rotation_y(0.0)), Visibility::default(),
     )).with_children(|c| {
         c.spawn((
             WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(MODEL))),
-            Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::splat(MODEL_SCALE)),
+            Transform::from_xyz(0.0, 0.04, 0.0).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)).with_scale(Vec3::splat(MODEL_SCALE)),
         )).observe(start_idle);
-        // Cage: ring of cheese blocks around her (pillars at 8 corners/edges).
-        let n = 10;
+        // Cage: radioactive-cheese bars with real gaps so the cat is visible, cheese rings and a holey cheese roof.
+        let n = 20;
         for i in 0..n {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            for (h, y) in [(0, 0.15), (1, 0.45), (2, 0.75)] {
-                let m = if (i + h) % 2 == 0 { cheese_mat.clone() } else { orange_mat.clone() };
-                c.spawn((CageBlock, Mesh3d(block.clone()), MeshMaterial3d(m),
-                    Transform::from_xyz(a.cos() * 0.75, y, a.sin() * 0.75).with_rotation(Quat::from_rotation_y(a))))
-                    .with_children(|b| {
-                        b.spawn((Mesh3d(hole.clone()), MeshMaterial3d(hole_mat.clone()), Transform::from_xyz(0.0, 0.0, 0.15)));
-                    });
-            }
+            let m = if i % 2 == 0 { cheese_mat.clone() } else { orange_mat.clone() };
+            c.spawn((CageBlock, Mesh3d(bar.clone()), MeshMaterial3d(m), Transform::from_xyz(a.cos() * CAGE_R, 0.8, a.sin() * CAGE_R)));
         }
-        // Crystal cap.
-        c.spawn((CageBlock, Mesh3d(block.clone()), MeshMaterial3d(cheese_mat.clone()),
-            Transform::from_xyz(0.0, 1.05, 0.0).with_scale(Vec3::new(2.4, 0.4, 2.4))));
-        c.spawn((JesseCageGlow, PointLight { color: Color::srgb(0.5, 1.0, 0.3), intensity: 150_000.0, range: 10.0, ..default() },
-            Transform::from_xyz(0.0, 0.7, 0.0)));
+        for y in [0.06f32, 0.8, 1.58] {
+            c.spawn((CageBlock, Mesh3d(ring.clone()), MeshMaterial3d(orange_mat.clone()),
+                Transform::from_xyz(0.0, y, 0.0)));
+        }
+        c.spawn((CageBlock, Mesh3d(slab.clone()), MeshMaterial3d(cheese_mat.clone()), Transform::from_xyz(0.0, 1.7, 0.0)))
+            .with_children(|b| {
+                for k in 0..6 {
+                    let a = k as f32 * 1.05;
+                    b.spawn((Mesh3d(hole.clone()), MeshMaterial3d(hole_mat.clone()), Transform::from_xyz(a.cos() * 0.7, 0.08, a.sin() * 0.7).with_scale(Vec3::new(1.0, 0.4, 1.0))));
+                }
+            });
+        c.spawn((JesseCageGlow, PointLight { color: Color::srgb(0.5, 1.0, 0.3), intensity: 3_000.0, range: 4.0, ..default() },
+            Transform::from_xyz(0.0, 0.5, 0.0)));
+        // Hero lighting: warm key from the front (the player's side), cold rim from behind, sodium bounce from below.
+        c.spawn((SpotLight { color: Color::srgb(1.0, 0.82, 0.62), intensity: 9_000_000.0, range: 16.0, outer_angle: 0.55, inner_angle: 0.3, shadow_maps_enabled: false, ..default() },
+            Transform::from_xyz(2.6, 3.4, 3.4).looking_at(Vec3::new(0.0, 0.6, 0.0), Vec3::Y)));
+        c.spawn((SpotLight { color: Color::srgb(0.5, 0.7, 1.0), intensity: 1_200_000.0, range: 16.0, outer_angle: 0.6, inner_angle: 0.3, shadow_maps_enabled: false, ..default() },
+            Transform::from_xyz(-2.4, 3.0, -3.2).looking_at(Vec3::new(0.0, 0.7, 0.0), Vec3::Y)));
     });
 }
 
 fn start_idle(
     ev: On<WorldInstanceReady>, mut commands: Commands, parents: Query<&ChildOf>, anims: Query<&JesseAnim>,
     children: Query<&Children>, mut players: Query<&mut AnimationPlayer>,
+    mat_q: Query<&MeshMaterial3d<StandardMaterial>>, mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
+    // Photoreal pass: drop the translucent "summon" aura/wisp shells, kill the baked teal emissive on fur/skin,
+    // keep the eyes glowing, and give the coat a soft matte response.
+    for d in children.iter_descendants(ev.entity) {
+        let Ok(m) = mat_q.get(d) else { continue };
+        let Some(mut mat) = mats.get_mut(&m.0) else { continue };
+        if matches!(mat.alpha_mode, AlphaMode::Blend | AlphaMode::Add) {
+            commands.entity(d).insert(Visibility::Hidden);
+        } else if mat.perceptual_roughness > 0.5 {
+            mat.emissive = LinearRgba::BLACK;
+            mat.base_color = Color::linear_rgb(3.6, 2.1, 1.1);
+            mat.emissive_texture = None;
+            mat.perceptual_roughness = 0.85;
+            mat.reflectance = 0.3;
+        }
+    }
     // Find the Jesse root (ancestor of the scene root) holding the JesseAnim.
     let Some(root) = std::iter::successors(Some(ev.entity), |e| parents.get(*e).ok().map(|p| p.parent()))
         .find(|e| anims.contains(*e)) else { return };
@@ -115,7 +142,7 @@ fn drain_and_pulse(
     if state.freed { return; }
     state.safety = safety_after(state.safety, time.delta_secs());
     let pulse = 1.0 + 0.3 * (time.elapsed_secs() * 3.0).sin();
-    for mut l in &mut lights { l.intensity = 150_000.0 * pulse; }
+    for mut l in &mut lights { l.intensity = 3_000.0 * pulse; }
 }
 
 #[allow(clippy::too_many_arguments)]
