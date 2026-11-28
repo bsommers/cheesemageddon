@@ -19,7 +19,7 @@ impl Plugin for DesertPlugin {
 }
 
 const SIZE: f32 = 400.0;
-const GRID: usize = 200;
+const GRID: usize = 320;
 const JESSE: Vec3 = Vec3::new(0.0, 0.0, -150.0);
 
 #[derive(Component)]
@@ -81,7 +81,10 @@ fn height(x: f32, z: f32) -> f32 {
     let k = ((d - 4.0) / 40.0).clamp(0.0, 1.0);
     let k = k * k * (3.0 - 2.0 * k);
     let ripple = (fbm(x * 0.05 + 11.0, z * 0.05) - 0.5) * 0.4; // |.|<=0.2
-    let dune = (fbm(x * 0.018, z * 0.018) - 0.35).max(0.0) * 32.0 + ((x * 0.07 + fbm(x * 0.01, z * 0.01) * 6.0).sin() * 0.5 + 0.5) * 3.0;
+    let ridge = 1.0 - (fbm(x * 0.011 + 5.0, z * 0.011) * 2.0 - 1.0).abs();
+    let dune = (fbm(x * 0.018, z * 0.018) - 0.35).max(0.0) * 32.0
+        + ridge.powf(3.0) * 9.0
+        + ((x * 0.07 + fbm(x * 0.01, z * 0.01) * 6.0).sin() * 0.5 + 0.5) * 3.0;
     let r = (x * x + z * z).sqrt();
     let mesa = ((r - 175.0) / 15.0).clamp(0.0, 1.0) * (fbm(x * 0.03 + 50.0, z * 0.03) * 22.0);
     let edge = {
@@ -119,7 +122,36 @@ fn build_road() -> Mesh {
         .with_inserted_indices(Indices::U32(idx))
 }
 
-fn build_terrain() -> Mesh {
+fn sstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Terrain albedo (linear-ish multiplier on the sand texture) and playa-overlay mask, blended by slope/height/noise.
+fn terrain_color(x: f32, z: f32, h: f32, ny: f32) -> (Vec3, f32) {
+    let fine = vnoise(x * 0.9, z * 0.9) * 0.5 + vnoise(x * 0.23, z * 0.23) * 0.5;
+    let sand_a = Vec3::new(1.08, 0.95, 0.76);
+    let sand_b = Vec3::new(0.84, 0.68, 0.52);
+    let ripple = ((x * 0.35 + z * 0.12 + fbm(x * 0.05, z * 0.05) * 9.0).sin() * 0.5 + 0.5) * 0.18;
+    let mut c = sand_a.lerp(sand_b, (fbm(x * 0.02 + 9.0, z * 0.02) * 1.6 - 0.2).clamp(0.0, 1.0)) * (0.9 + ripple + fine * 0.14);
+    // gravel / desert pavement
+    let gp = sstep(0.55, 0.70, fbm(x * 0.035 - 4.0, z * 0.035 + 2.0));
+    let gravel = Vec3::new(0.52, 0.45, 0.38) * (0.7 + fine * 0.7);
+    c = c.lerp(gravel, gp * 0.85);
+    // playa mask: pale cracked clay in low flat basins
+    let pm = sstep(0.52, 0.64, fbm(x * 0.022 + 21.0, z * 0.022 - 13.0)) * sstep(0.7, 0.95, ny) * (1.0 - sstep(3.0, 9.0, h));
+    let playa = Vec3::new(1.05, 0.9, 0.74) * (0.85 + fine * 0.25);
+    c = c.lerp(playa, pm * 0.8);
+    // steep slopes and height: strata rock
+    let slope = 1.0 - sstep(0.62, 0.9, ny);
+    let band = ((h * 1.7 + fbm(x * 0.06, z * 0.06) * 5.0).sin() * 0.5 + 0.5).powf(1.5);
+    let rock = Vec3::new(0.72, 0.38, 0.24).lerp(Vec3::new(0.98, 0.78, 0.55), band) * (0.8 + fine * 0.4);
+    c = c.lerp(rock, slope.max(sstep(8.0, 22.0, h) * 0.5));
+    (c, pm)
+}
+
+/// Heightfield terrain. `playa` = overlay copy whose vertex alpha is the cracked-clay mask.
+fn build_terrain(playa: bool) -> Mesh {
     let n = GRID + 1;
     let step = SIZE / GRID as f32;
     let mut pos = Vec::with_capacity(n * n);
@@ -133,15 +165,15 @@ fn build_terrain() -> Mesh {
             let h = height(x, z);
             let e = 0.5;
             let nv = Vec3::new(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalize();
-            pos.push([x, h, z]);
+            pos.push([x, h + if playa { 0.025 } else { 0.0 }, z]);
             nor.push(nv.to_array());
             uv.push([x, z]);
-            let t = (h / 18.0).clamp(0.0, 1.0);
-            let n2 = vnoise(x * 0.3, z * 0.3) * 0.12;
-            let patch = fbm(x * 0.045 + 3.0, z * 0.045 - 8.0);
-            let dirt = ((patch - 0.5) * 3.0).clamp(0.0, 1.0);
-            let base = Vec3::splat(1.0).lerp(Vec3::new(0.62, 0.5, 0.4), dirt * 0.8).lerp(Vec3::new(0.55, 0.42, 0.34), t) * (0.9 + n2 * 1.2);
-            col.push([base.x, base.y, base.z, 1.0]);
+            let (c, pm) = terrain_color(x, z, h, nv.y);
+            if playa {
+                col.push([0.9, 0.82, 0.72, (pm * 1.4).clamp(0.0, 1.0)]);
+            } else {
+                col.push([c.x, c.y, c.z, 1.0]);
+            }
         }
     }
     let mut idx = Vec::with_capacity(GRID * GRID * 6);
@@ -206,6 +238,7 @@ struct Mats {
     sign: Handle<StandardMaterial>,
     tyre: Handle<StandardMaterial>,
     scrub: Handle<StandardMaterial>,
+    burnt: Handle<StandardMaterial>,
 }
 
 #[derive(Clone, Copy)]
@@ -245,35 +278,69 @@ impl B<'_, '_, '_> {
     }
 }
 
-/// Displaced, faceted rock blob occupying `size` (centred at origin, flat base, optional mesa top).
+/// Sculpted rock: high-res displaced sphere with ledges, strata vertex colours, smooth normals, triplanar-ish UVs.
 fn rock_mesh(seed: u32, size: Vec3) -> Mesh {
-    let mut m: Mesh = Sphere::new(1.0).mesh().ico(4).unwrap();
-    m.duplicate_vertices();
+    let big = size.max_element() > 7.0;
+    let sub = if big { 26 } else if size.max_element() > 1.5 { 16 } else { 7 };
+    let mut m: Mesh = Sphere::new(1.0).mesh().ico(sub).unwrap();
     let s = seed as f32 * 0.37;
     let half = size * 0.5;
+    let mesa = size.y > 7.0;
+    let mut cols: Vec<[f32; 4]> = Vec::new();
     if let Some(VertexAttributeValues::Float32x3(p)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
         for v in p.iter_mut() {
             let d = Vec3::from(*v);
             let n1 = fbm(d.x * 2.2 + d.y * 1.3 + s, d.z * 2.2 + d.y * 2.1 + s) - 0.5;
             let n2 = vnoise(d.x * 7.0 + d.y * 3.0 + s, d.z * 7.0 + d.y * 5.0) - 0.5;
-            let r = 1.0 + n1 * 0.9 + n2 * 0.18;
+            let n3 = vnoise(d.x * 24.0 + s, d.z * 24.0 + d.y * 17.0) - 0.5;
+            let mut r = 1.0 + n1 * 0.9 + n2 * 0.18 + n3 * 0.05;
+            if mesa {
+                // eroded ledges: each stratum bulges (hard layer) or recedes (soft layer)
+                let ph = d.y * 3.2 + n1 * 1.2;
+                let layer = ph.sin() * 0.5 + 0.5; // smooth hard/soft strata
+                r *= 0.94 + sstep(0.35, 0.8, layer) * 0.1;
+                r = 1.0 + (r - 1.0) * 0.55; // calmer overall silhouette
+            }
             let mut q = d * r * half;
             q.y = q.y.max(-half.y * 0.9);
-            if size.y > 7.0 { q.y = q.y.min(half.y * 0.72 + n2 * 1.5); }
+            if mesa {
+                q.y = q.y.min(half.y * 0.72 + n2 * 1.5);
+                // steepen walls: push xz outward on the upper part so the silhouette is cliff-like
+                let k = sstep(-0.3, 0.5, d.y);
+                q.x *= 1.0 + 0.25 * k;
+                q.z *= 1.0 + 0.25 * k;
+            }
             *v = q.to_array();
+            // strata colour by height
+            let hy = q.y / half.y.max(0.1);
+            let band = ((q.y * 1.3 + n1 * 3.0 + s).sin() * 0.5 + 0.5).powf(1.3);
+            let fine = ((q.y * 7.0 + n2 * 6.0).sin() * 0.5 + 0.5) * 0.18;
+            let tone = Vec3::new(0.62, 0.36, 0.26).lerp(Vec3::new(0.86, 0.64, 0.46), (band * 2.0).min(1.0)).lerp(Vec3::new(0.95, 0.84, 0.66), (band * 2.0 - 1.0).clamp(0.0, 1.0));
+            let c = tone * (0.8 + fine + n3 * 0.5);
+            let dust = (1.0 - sstep(-0.9, -0.2, hy)) * 0.55; // sand drift at the base
+            let c = c.lerp(Vec3::new(0.95, 0.76, 0.55), dust);
+            let top = sstep(0.55, 0.95, d.y) * 0.35; // sun-bleached tops
+            let c = c.lerp(Vec3::new(1.05, 0.9, 0.7), top);
+            cols.push([c.x, c.y, c.z, 1.0]);
         }
     }
-    m.compute_flat_normals();
-    let uv: Vec<[f32; 2]> = match (m.attribute(Mesh::ATTRIBUTE_POSITION), m.attribute(Mesh::ATTRIBUTE_NORMAL)) {
-        (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) => p
-            .iter()
-            .zip(n.iter())
-            .map(|(p, n)| {
-                if n[0].abs() > n[1].abs() && n[0].abs() > n[2].abs() { [p[2], -p[1]] } else if n[1].abs() > n[2].abs() { [p[0], p[2]] } else { [p[0], -p[1]] }
-            })
-            .collect(),
-        _ => Vec::new(),
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, cols);
+    m.compute_smooth_normals();
+    // triplanar-ish UV chosen per triangle (duplicate verts so each face has a consistent projection)
+    m.duplicate_vertices();
+    let (pp, nn): (Vec<[f32; 3]>, Vec<[f32; 3]>) = match (m.attribute(Mesh::ATTRIBUTE_POSITION), m.attribute(Mesh::ATTRIBUTE_NORMAL)) {
+        (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) => (p.clone(), n.clone()),
+        _ => return m,
     };
+    let mut uv = vec![[0.0f32; 2]; pp.len()];
+    for t in 0..pp.len() / 3 {
+        let nsum = Vec3::from(nn[t * 3]) + Vec3::from(nn[t * 3 + 1]) + Vec3::from(nn[t * 3 + 2]);
+        let (ax, ay, az) = (nsum.x.abs(), nsum.y.abs(), nsum.z.abs());
+        for k in 0..3 {
+            let p = pp[t * 3 + k];
+            uv[t * 3 + k] = if ax > ay && ax > az { [p[2], -p[1]] } else if ay > az { [p[0], p[2]] } else { [p[0], -p[1]] };
+        }
+    }
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     m
 }
@@ -318,12 +385,86 @@ fn smooth_ground(x: f32, z: f32) -> f32 {
     height(x, z)
 }
 
+/// Procedural tileable dust-cloud RGBA texture (alpha = billowing noise, fading at top/bottom).
+fn dust_texture() -> Image {
+    use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+    let (w, h) = (512usize, 128usize);
+    let mut d = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            // tile horizontally by blending with shifted sample
+            let f = |u: f32| fbm(u * 8.0, v * 5.0 + 3.0) * 0.6 + fbm(u * 24.0 + 7.0, v * 14.0) * 0.4;
+            let n = f(u) * (1.0 - u) + f(u - 1.0) * u; // crossfade with the wrapped sample so the texture tiles
+            let vert = sstep(0.0, 0.18, v) * (1.0 - sstep(0.55, 1.0, v));
+            let a = (sstep(0.3, 0.75, n) * vert).clamp(0.0, 1.0);
+            let shade = 0.75 + 0.5 * (1.0 - v);
+            d.extend_from_slice(&[(255.0 * 0.9 * shade).min(255.0) as u8, (255.0 * 0.62 * shade) as u8, (255.0 * 0.40 * shade) as u8, (a * 215.0) as u8]);
+        }
+    }
+    let mut img = Image::new(
+        bevy::render::render_resource::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+        bevy::render::render_resource::TextureDimension::D2,
+        d,
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor { address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::ClampToEdge, ..ImageSamplerDescriptor::linear() });
+    img
+}
+
+/// Curved wall segment (arc of a cylinder, inside faces visible) for the distant dust storm.
+fn dust_wall_mesh(radius: f32, height: f32, a0: f32, a1: f32) -> Mesh {
+    let n = 48usize;
+    let (mut pos, mut nor, mut uv, mut idx, mut col) = (vec![], vec![], vec![], vec![], vec![]);
+    for i in 0..=n {
+        let t = i as f32 / n as f32;
+        let a = a0 + (a1 - a0) * t;
+        let (x, z) = (a.cos() * radius, a.sin() * radius);
+        for (j, y) in [-4.0f32, height].iter().enumerate() {
+            pos.push([x, *y, z]);
+            nor.push([-a.cos(), 0.0, -a.sin()]);
+            uv.push([t * 1.5, 1.0 - j as f32]);
+            col.push([1.0, 1.0, 1.0, (sstep(0.0, 0.2, t) * (1.0 - sstep(0.8, 1.0, t))).max(0.0)]);
+        }
+    }
+    for i in 0..n {
+        let k = (i * 2) as u32;
+        idx.extend_from_slice(&[k, k + 1, k + 2, k + 2, k + 1, k + 3]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+        .with_inserted_indices(Indices::U32(idx))
+}
+
+/// Tapering light shaft: bright at the base, fading to zero at the top (additive, unlit).
+fn beam_mesh(r: f32, h: f32) -> Mesh {
+    let mut m: Mesh = ConicalFrustum { radius_top: r * 2.2, radius_bottom: r, height: h }.mesh().resolution(24).build();
+    let cols: Vec<[f32; 4]> = match m.attribute(Mesh::ATTRIBUTE_POSITION) {
+        Some(VertexAttributeValues::Float32x3(p)) => p
+            .iter()
+            .map(|v| {
+                let t = (v[1] / h + 0.5).clamp(0.0, 1.0);
+                let k = (1.0 - t).powf(1.8);
+                [0.05, 0.85, 0.4, k * 0.55]
+            })
+            .collect(),
+        _ => vec![],
+    };
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, cols);
+    m
+}
+
 fn build_desert(
     level: Res<LevelId>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if *level != LevelId::Desert {
         return;
@@ -332,8 +473,14 @@ fn build_desert(
     let a = &*assets;
 
     // Ground: sand with vertex-colour dirt/rock variation, a cracked highway, and a far plane to the horizon.
-    let ground = materials.add(pbr(a, &["sand_dune"], Color::srgb(1.0, 0.9, 0.8), 1.0, 0.0, 1.0 / 5.0));
-    commands.spawn((Mesh3d(meshes.add(build_terrain())), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
+    let ground = materials.add(pbr(a, &["sand_dune"], Color::srgb(1.0, 0.95, 0.9), 1.0, 0.0, 1.0 / 4.0));
+    commands.spawn((Mesh3d(meshes.add(build_terrain(false))), MeshMaterial3d(ground.clone()), Transform::default(), LevelEntity));
+    let playa_mat = {
+        let mut g = pbr(a, &["cracked_dry_earth"], Color::srgb(1.0, 0.95, 0.88), 0.95, 0.0, 1.0 / 3.0);
+        g.alpha_mode = AlphaMode::Blend;
+        materials.add(g)
+    };
+    commands.spawn((Mesh3d(meshes.add(build_terrain(true))), MeshMaterial3d(playa_mat), Transform::default(), bevy::light::NotShadowCaster, LevelEntity));
     let far_mat = {
         let mut g = materials.get(&ground).cloned().unwrap_or_default();
         g.base_color = Color::srgb(0.8, 0.72, 0.62);
@@ -353,7 +500,7 @@ fn build_desert(
     let m = Mats {
         rust: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.85, 0.72, 0.65), 0.6, 0.4, 0.4)),
         rust2: materials.add(pbr(a, &["rusted_corrugated_metal"], Color::srgb(0.8, 0.75, 0.7), 0.7, 0.45, 0.35)),
-        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.95, 0.8, 0.7), 1.0, 0.0, 0.18)),
+        rock: materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.9, 0.86, 0.82), 1.0, 0.0, 0.18)),
         wood: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.38, 0.32, 0.28), 1.0, 0.0, 0.5)),
         concrete: materials.add(pbr(a, &["asphalt_cracked"], Color::srgb(1.1, 1.05, 0.95), 1.0, 0.0, 0.25)),
         barrel: materials.add(StandardMaterial { base_color: Color::srgb(0.25, 0.28, 0.2), perceptual_roughness: 0.6, metallic: 0.7, ..default() }),
@@ -372,6 +519,7 @@ fn build_desert(
         bars: materials.add(StandardMaterial { base_color: Color::srgb(0.2, 0.2, 0.22), metallic: 0.9, perceptual_roughness: 0.4, ..default() }),
         hay: materials.add(StandardMaterial { base_color: Color::srgb(0.55, 0.42, 0.2), perceptual_roughness: 1.0, ..default() }),
         scrub: materials.add(pbr(a, &["cracked_dry_earth"], Color::srgb(0.42, 0.36, 0.22), 1.0, 0.0, 1.5)),
+        burnt: materials.add(pbr(a, &["rusty_car_body_metal"], Color::srgb(0.16, 0.13, 0.11), 0.85, 0.35, 0.4)),
         tyre: materials.add(StandardMaterial { base_color: Color::srgb(0.03, 0.03, 0.03), perceptual_roughness: 0.9, ..default() }),
         sign: materials.add(StandardMaterial {
             base_color: Color::srgb(0.9, 0.75, 0.1),
@@ -391,10 +539,42 @@ fn build_desert(
     ));
     // dust haze
     commands.spawn((
-        FogVolume { fog_color: Color::srgb(0.95, 0.65, 0.4), density_factor: 0.003, scattering: 0.4, ..default() },
-        Transform::from_scale(Vec3::new(400.0, 14.0, 400.0)).with_translation(Vec3::Y * 6.0),
+        FogVolume { fog_color: Color::srgb(1.0, 0.72, 0.45), density_factor: 0.0045, scattering: 0.6, absorption: 0.04, ..default() },
+        Transform::from_scale(Vec3::new(420.0, 30.0, 420.0)).with_translation(Vec3::Y * 12.0),
         LevelEntity,
     ));
+
+
+    // ---- distant atmosphere: dust-storm wall, radioactive vents / cheese craters on the horizon ----
+    let dust_tex = images.add(dust_texture());
+    let dust_mat = materials.add(StandardMaterial {
+        base_color_texture: Some(dust_tex),
+        base_color: Color::srgb(1.0, 0.85, 0.7),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
+        fog_enabled: false,
+        ..default()
+    });
+    for (r, hgt, a0, a1) in [(560.0f32, 230.0f32, 3.7f32, 4.5f32), (470.0, 150.0, 3.55, 4.35)] {
+        commands.spawn((Mesh3d(meshes.add(dust_wall_mesh(r, hgt, a0, a1))), MeshMaterial3d(dust_mat.clone()), Transform::from_xyz(0.0, 0.0, -50.0), bevy::light::NotShadowCaster, LevelEntity));
+    }
+    let beam_mat = materials.add(StandardMaterial { base_color: Color::WHITE, alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, fog_enabled: false, ..default() });
+    let vent_glow = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.1, 0.9, 0.5),
+        emissive: crate::render::mats::glow(0.5, 6.0, 2.4),
+        unlit: true,
+        ..default()
+    });
+    let vent_rock = materials.add(pbr(a, &["rock_cliff"], Color::srgb(0.35, 0.3, 0.28), 1.0, 0.0, 0.1));
+    for (i, (vx, vz, sc)) in [(260.0f32, -250.0f32, 1.0f32), (330.0, -120.0, 1.4), (-300.0, -330.0, 1.2), (170.0, -390.0, 1.8), (-380.0, -180.0, 0.9)].iter().enumerate() {
+        let base = Vec3::new(*vx, height(*vx, *vz).max(0.0), *vz);
+        commands.spawn((Mesh3d(meshes.add(Annulus::new(7.0 * sc, 12.0 * sc))), MeshMaterial3d(vent_rock.clone()), Transform::from_translation(base + Vec3::Y * 0.4).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
+        commands.spawn((Mesh3d(meshes.add(Circle::new(7.5 * sc))), MeshMaterial3d(vent_glow.clone()), Transform::from_translation(base + Vec3::Y * 0.5).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
+        let bh = 150.0 * sc;
+        commands.spawn((Mesh3d(meshes.add(beam_mesh(3.0 * sc, bh))), MeshMaterial3d(beam_mat.clone()), Transform::from_translation(base + Vec3::Y * bh * 0.5), bevy::light::NotShadowCaster, LevelEntity));
+        let _ = i;
+    }
 
     let mut spec = LevelSpec { player_spawn: Vec3::new(0.0, 0.1, 55.0), jesse_pos: JESSE, boss_pos: None, half_extent: 190.0, ..default() };
     let mut b = B { c: &mut commands, meshes: &mut meshes, spec: &mut spec };
@@ -460,7 +640,7 @@ fn build_desert(
     let car_pts = [(-20.0, 30.0), (22.0, 18.0), (-60.0, -15.0), (10.0, -40.0), (-35.0, -110.0), (55.0, -140.0), (-80.0, -90.0), (70.0, 45.0), (road_x(10.0) + 7.0, 10.0), (road_x(-60.0) - 6.0, -60.0), (road_x(-100.0) + 2.5, -100.0)];
     for (i, (x, z)) in car_pts.iter().enumerate() {
         let yaw = rng.range(0.0, PI);
-        let mat = if i % 2 == 0 { &m.rust } else { &m.rust2 };
+        let mat = if i % 3 == 2 { &m.burnt } else if i % 2 == 0 { &m.rust } else { &m.rust2 };
         b.car(&m, mat, Vec3::new(*x, 0.0, *z), yaw, i);
     }
 
@@ -484,15 +664,67 @@ fn build_desert(
         }
     }
 
-    // rock arches in the outer ring (solid pillars + lintel)
+    // rock arches in the outer ring: sculpted pillars + overlapping blobs forming a lintel
     for (c, yaw) in [(Vec3::new(-120.0, 0.0, -30.0), 0.0), (Vec3::new(125.0, 0.0, -100.0), 1.2), (Vec3::new(-100.0, 0.0, -150.0), 0.7)] {
         let q = Quat::from_rotation_y(yaw);
         for s in [-1.0, 1.0] {
-            let p = c + q * Vec3::new(s * 7.0, 0.0, 0.0);
-            b.prop(Kind::Box, &m.rock, p, Vec3::new(4.0, 12.0, 5.0), yaw, true);
+            let p = c + q * Vec3::new(s * 8.0, 0.0, 0.0);
+            b.prop(Kind::Rock, &m.rock, p, Vec3::new(7.0, 15.0, 7.5), yaw + s, true);
+            b.prop(Kind::Rock, &m.rock, p + q * Vec3::new(s * 3.0, 0.0, 2.5), Vec3::new(5.0, 5.0, 5.0), yaw, false);
         }
-        b.prop(Kind::Box, &m.rock, c + Vec3::new(0.0, 12.0, 0.0), Vec3::new(18.0, 3.0, 5.0), yaw, true);
+        for (dx, w, dy) in [(-4.5, 9.0, 0.0), (0.0, 12.0, 0.8), (4.5, 9.0, 0.0)] {
+            b.prop(Kind::Rock, &m.rock, c + q * Vec3::new(dx, 11.0 + dy, 0.0), Vec3::new(w, 3.6, 6.0), yaw + dx * 0.05, false);
+        }
+        let sp = b.c.spawn((Transform::from_translation(c + Vec3::Y * 12.5), Solid { half: Vec3::new(9.0, 1.8, 3.0) }, LevelEntity)).id();
+        let _ = sp;
     }
+
+    // ruined highway overpass across the road: broken deck, rebar, piers, barriers
+    {
+        let oz = -95.0;
+        let deck_y = 8.5;
+        let conc = &m.concrete;
+        for px in [-44.0, -14.0, 36.0] {
+            for dz in [-3.0, 3.0] {
+                b.prop(Kind::Box, conc, Vec3::new(px, 0.0, oz + dz), Vec3::new(2.4, deck_y, 2.4), 0.0, true);
+            }
+            b.prop(Kind::Box, conc, Vec3::new(px, deck_y - 1.6, oz), Vec3::new(3.0, 1.6, 10.0), 0.0, false);
+        }
+        // intact deck spans, a sagging span, and a collapsed chunk resting on the ground
+        b.prop(Kind::Box, conc, Vec3::new(-64.0, deck_y, oz), Vec3::new(40.0, 1.4, 10.0), 0.0, false);
+        b.prop(Kind::Box, conc, Vec3::new(-29.0, deck_y, oz), Vec3::new(30.0, 1.4, 10.0), 0.0, false);
+        let sag = b.prop(Kind::Box, conc, Vec3::new(-2.0, deck_y - 3.5, oz), Vec3::new(24.0, 1.4, 10.0), 0.0, false);
+        b.c.entity(sag).insert(Transform::from_xyz(-2.0, deck_y - 3.5, oz).with_rotation(Quat::from_rotation_z(-0.3)));
+        let fall = b.prop(Kind::Box, conc, Vec3::new(24.0, 1.8, oz + 1.0), Vec3::new(12.0, 1.4, 9.0), 0.0, true);
+        b.c.entity(fall).insert(Transform::from_xyz(24.0, 2.2, oz + 1.0).with_rotation(Quat::from_euler(EulerRot::YXZ, 0.3, 0.1, 0.35)));
+        b.prop(Kind::Box, conc, Vec3::new(56.0, deck_y, oz), Vec3::new(40.0, 1.4, 10.0), 0.0, false);
+        // jersey barriers on the intact spans
+        for (x0, x1) in [(-84.0, -44.0), (-44.0, -14.0), (36.0, 76.0)] {
+            for dz in [-4.6, 4.6] {
+                b.prop(Kind::Box, conc, Vec3::new((x0 + x1) * 0.5, deck_y + 0.7, oz + dz), Vec3::new(x1 - x0, 1.0, 0.5), 0.0, false);
+            }
+        }
+        // rebar sticking out of the broken ends
+        for i in 0..9 {
+            let z = oz - 4.0 + i as f32;
+            b.prop(Kind::Cyl, &m.bars, Vec3::new(-13.0 + i as f32 * 0.02, deck_y - 0.5, z), Vec3::new(0.06, 2.4, 0.06), 0.0, false);
+            let r = b.prop(Kind::Cyl, &m.bars, Vec3::new(36.0, deck_y - 0.3, z), Vec3::new(0.06, 2.0, 0.06), 0.0, false);
+            b.c.entity(r).insert(Transform::from_xyz(34.8, deck_y + 0.3, z).with_rotation(Quat::from_rotation_z(1.2 + i as f32 * 0.07)));
+        }
+        // chunks of debris under the break
+        for i in 0..9 {
+            let x = rng.range(-12.0, 34.0);
+            let z = oz + rng.range(-6.0, 6.0);
+            let sz = rng.range(0.8, 2.6);
+            let e = b.prop(Kind::Box, conc, Vec3::new(x, 0.0, z), Vec3::new(sz * 1.5, sz * 0.7, sz), rng.range(0.0, PI), i % 3 == 0);
+            b.c.entity(e).insert(Transform::from_xyz(x, sz * 0.3, z).with_rotation(Quat::from_euler(EulerRot::YXZ, rng.range(0.0, PI), rng.range(-0.3, 0.3), rng.range(-0.3, 0.3))));
+        }
+        // a pile-up of wrecks under the overpass
+        for (i, (dx, dz)) in [(-30.0, 3.0), (-22.0, -2.0), (4.0, 2.0)].iter().enumerate() {
+            b.car(&m, &m.burnt, Vec3::new(road_x(oz) + dx, 0.0, oz + dz), rng.range(0.0, PI), i + 1);
+        }
+    }
+
     // mesas / big rocks in outer ring (Solid AABBs)
     for i in 0..14 {
         let ang = i as f32 / 14.0 * TAU + rng.range(-0.15, 0.15);
