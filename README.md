@@ -4,15 +4,22 @@
 
 A post-apocalyptic 3D first-person shooter written in **Rust + Bevy 0.20**. You are **Super Colby** (a cat) with a Cheese Blaster. The rats and mice are mutated, the cheese is radioactive, and **Jesse the Grey** (a dilute tortie) is trapped inside a glowing cheese cage at the end of every level. Good cheese heals you. Radioactive cheese irradiates you. Your ally **Fatniss Colberdeen** (an archer, from *The Hunker Games*) has your back. The final boss is **Perring Parkway Pete**.
 
-![Desert](docs/screens/desert.png)
+![Desert](docs/screens/desert_1.png)
+
+| | |
+|---|---|
+| ![Bunker](docs/screens/bunker_3.png) | ![Datacenter](docs/screens/datacenter_3.png) |
+| ![City](docs/screens/city_3.png) | ![Jesse in her cage](docs/screens/jesse.png) |
+
+Current build (v0.1.1, Linux/AMD, raster). Work in progress: improved, but not yet fully photoreal.
 
 | | |
 |---|---|
 | Engine | Bevy 0.20.1, wgpu (Vulkan on Linux, DX12 or Vulkan on Windows) |
-| Look | PBR textures (CC0), HDRI skies, SSAO, TAA, bloom, volumetric fog, AgX tonemap |
-| Ray tracing | Optional Bevy **Solari** via `--rt` (needs ray-query hardware: RTX 20+ / RDNA2+; see [docs/running.md](docs/running.md)). Falls back to raster if unsupported |
+| Look | PBR textures (CC0), HDRI skies, SSAO, TAA, bloom, volumetric fog, depth of field, film grain, colour grading, AgX tonemap; bunker decals and wet floors, datacenter planar reflections, gutted burning city, fur-shell rats, a bigger Pete |
+| Ray tracing | `--rt` (Bevy **Solari**) is **experimental and currently renders incorrectly**; use the default raster renderer. See [docs/running.md](docs/running.md) |
 | Levels | The Glowing Wastes (desert), Vault 11-Brie (bunker), Gouda-Mind Datacenter, Downtown Cheddar City |
-| Status | Early, playable prototype. Tested on Linux (AMD). **Windows 11 and NVIDIA are untested so far** |
+| Status | Early, playable prototype (v0.1.1 pre-release, Linux only). Tested on Linux (AMD). **Windows 11 and NVIDIA are untested so far** |
 | Site | https://bsommers.github.io/cheesemageddon/ |
 | Assets | https://github.com/bsommers/cheesemageddon-assets |
 
@@ -23,7 +30,6 @@ git clone https://github.com/bsommers/cheesemageddon
 cd cheesemageddon
 cargo run --release                     # menu: 1-4 pick a level, Enter start
 cargo run --release -- --level city     # skip the menu
-cargo run --release -- --rt             # Solari ray tracing (capable GPU only)
 ```
 
 Or grab the Linux x86_64 tarball from the [Releases page](https://github.com/bsommers/cheesemageddon/releases), extract, and run `./cheesemageddon` from inside the extracted folder (it needs the `assets/` folder next to it).
@@ -40,7 +46,7 @@ Requires Rust >= 1.95 (see `rust-toolchain.toml`), a Vulkan or DX12 GPU, and on 
 | Left mouse | fire Cheese Blaster |
 | R | reload |
 | E (hold) | free Jesse |
-| F1 | toggle ray tracing (if the GPU supports it) |
+| F1 | toggle ray tracing (experimental, broken) |
 | Esc | pause |
 | Menu: 1 2 3 4 / Enter / Q | pick level / start / quit |
 

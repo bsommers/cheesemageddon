@@ -12,7 +12,7 @@ nav .wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:8px 16
 nav b{font-family:Impact,sans-serif;color:var(--haz);letter-spacing:.08em;margin-right:auto}
 nav a{text-decoration:none;font-size:.9rem;text-transform:uppercase;letter-spacing:.08em}
 .hero{position:relative;height:min(88vh,760px);min-height:520px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center}
-.hero .bg{position:absolute;inset:-10% 0;background:url(img/desert.jpg) center/cover;filter:saturate(1.2) contrast(1.05);will-change:transform}
+.hero .bg{position:absolute;inset:-10% 0;background:url(img/desert_1.jpg) center/cover;filter:saturate(1.2) contrast(1.05);will-change:transform}
 .hero:after{content:"";position:absolute;inset:0;background:radial-gradient(circle,transparent 30%,rgba(10,5,2,.85)),linear-gradient(transparent 60%,var(--ink))}
 .hero .dust{position:absolute;inset:0;z-index:1;pointer-events:none}
 .hero .txt{position:relative;z-index:2;padding:16px}

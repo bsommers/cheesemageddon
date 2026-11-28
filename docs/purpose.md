@@ -23,13 +23,15 @@ The cheese wars are over and cheese won. Radioactive cheese glows across the was
 
 ## Levels
 
-1. **The Glowing Wastes** - desert, wrecked cars, rock spires.
-2. **Vault 11-Brie** - concrete bunker.
-3. **Gouda-Mind Datacenter** - server hall, core, UPS room, coolant leak.
-4. **Downtown Cheddar City** - ruined skyline, Pete boss fight.
+1. **The Glowing Wastes** - desert, wrecked cars, rock spires, dust haze.
+2. **Vault 11-Brie** - concrete bunker with decals and wet floors.
+3. **Gouda-Mind Datacenter** - server hall, core, coolant leak, planar floor reflections.
+4. **Downtown Cheddar City** - gutted, burning skyline; the bigger Pete boss fight.
+
+Screenshots live in `docs/screens/`. The look is improved but not yet fully photoreal.
 
 ## Design goals
 
-- Best-looking result achievable procedurally: CC0 PBR textures, HDRI image-based lighting, optional Solari ray tracing.
-- Never crash for lack of a feature: ray tracing falls back to raster.
+- Best-looking result achievable procedurally: CC0 PBR textures, HDRI image-based lighting, post-fx (depth of field, film grain, grading). Solari ray tracing (`--rt`) exists but is experimental and currently broken.
+- Never crash for lack of a feature: raster is the default and the supported path.
 - Honest scope: prototype quality, native only (no browser build).

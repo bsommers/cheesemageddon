@@ -40,7 +40,7 @@ W/A/S/D move, mouse look, Shift sprint, Space jump, Left mouse fire, R reload, h
 
 ## Ray tracing (Solari)
 
-Bevy's Solari renders ray-traced lighting. It requires the wgpu ray-query and acceleration-structure features: NVIDIA RTX 20-series and newer, AMD RDNA2 and newer (recent drivers). Start with `--rt`, or press **F1** in game. If the adapter lacks the features the game logs a warning and stays on raster (SSAO, TAA, bloom, volumetric fog); it should not panic. The default is raster.
+**Experimental and currently renders incorrectly (v0.1.1); do not rely on it.** Bevy's Solari is meant to render ray-traced lighting. It requires the wgpu ray-query and acceleration-structure features: NVIDIA RTX 20-series and newer, AMD RDNA2 and newer (recent drivers). Start with `--rt`, or press **F1** in game. If the adapter lacks the features the game logs a warning and stays on raster (SSAO, TAA, bloom, volumetric fog); it should not panic. The default is raster.
 
 ## NVIDIA and Windows 11
 
@@ -59,8 +59,8 @@ Run from the repo folder so `assets/` is found. Suggested checklist: run each le
 Download from https://github.com/bsommers/cheesemageddon/releases , then:
 
 ```sh
-tar xzf cheesemageddon-v0.1.0-linux-x86_64.tar.gz
-cd cheesemageddon-v0.1.0-linux-x86_64
+tar xzf cheesemageddon-v0.1.1-linux-x86_64.tar.gz
+cd cheesemageddon-v0.1.1-linux-x86_64
 ./cheesemageddon --level desert
 ```
 
