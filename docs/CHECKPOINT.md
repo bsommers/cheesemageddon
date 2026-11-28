@@ -5,3 +5,10 @@ State: all modules compile, `cargo test` 34 pass. flow.rs integrates levels (Des
 Pending agents: gpu-debug, fatniss-model (a2b2159cb71598047, Blender procedural glb with Idle/Run/Shoot).
 TODO: view screenshots, fix visuals; wire InteractPrompt (jesse -> ui::InteractPrompt "Hold E to free Jesse"); reset GlobalAmbientLight on bunker exit; game-factory rust-bevy-fps template + LEARNINGS (B0001 query conflicts, WorldAssetRoot rename, shadow_maps_enabled, assets path, tracker pkill self-match); copy new tracker to sibling games optional.
 Gotchas: never `pkill -f`/`pgrep -f` with patterns matching own command line (kills shell, exit 144); cargo target /datanapps/cargo-target/cheesemageddon.
+
+## Queued after visuals + datacenter agents finish (user request)
+1. cargo build + cargo test; final commit.
+2. Create PUBLIC GitHub repo bsommers/cheesemageddon (user said public repo + public pages), push.
+3. Run /documenation skill (full docs/: README, purpose, running, how-to, architecture, diagrams).
+4. Full GitHub Pages site: post-apocalyptic theme, snazzy graphics, level screenshots (desert/bunker/datacenter/city/characters), characters, download/install links (GitHub release with Linux binary; Windows build instructions/binary if available), play instructions.
+5. Push game-factory commit 0a3b57e (branch multilang) - user must push if classifier denies.
