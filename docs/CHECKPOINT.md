@@ -18,3 +18,7 @@ Done: desert neutral grade + clear-sky HDRI (goegap) + PBR sand/mud/rock; city c
 NEW level 5 (finale): **Mouldor: Mount Cheddoom** (LevelId::Volcano, `--level volcano`, src/levels/volcano{,_gfx}.rs). Molten cheese rivers/craters damage player, pepper rain, Saurind's tower/eye, procedural fire sky (tools/gen_volcano_sky.py). 58 tests pass.
 Known weak: volcano sky muddy orange w/ contour, mountain smooth cone, peppers look like lumps; desert far hills contour banding (needs triplanar), city lighting flat, billboards mint rectangles; `--rt` broken; perf unmeasured; Windows/NVIDIA untested.
 Pages/README/docs updated for 5 levels. game-factory commit 58cd00a (+0a3b57e, 16cb05e) local, user must push.
+
+## Update (terrain realism + v0.1.2)
+v0.1.2 pre-release published (volcano included; Linux only). Merged terrain work: desert heightfield (dunes/mesas/arroyos, splat blending, drifts, buried rocks, oasis with shoreline) in src/levels/terrain.rs; volcano carved lava channels/craters with crust rims, heat/scorch, splash pools in src/levels/terrain_lava.rs. 80 tests pass. game-factory has template terrain module + skill (37bb622, local) — TODO reconcile with these two files.
+Known: desert grey outlined patches on hills facing sun (shadow cascade 140m + volumetric fog), still orange; volcano dark/grainy/muddy sky; mid-distance still weak; perf unmeasured; Windows/NVIDIA untested; --rt broken. Next release would be v0.1.3 if shipped.
