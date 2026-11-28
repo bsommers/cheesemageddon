@@ -4,3 +4,8 @@ Levels: Desert, Bunker, Datacenter (4th, added), City. Characters: Colby, Jesse,
 Rules from user: always backport reusable tools/learnings to ../game-factory (memory feedback-update-game-factory); NVIDIA/Windows 11 must work (untested); no AMD-specific code; temp/build on /datanapps; never pkill -f.
 Screenshots: `tools/shot.sh <level> out/x.png [--shot-target jesse|boss|enemy|fatniss ...]` (unsets WAYLAND_DISPLAY: root cause of DeviceLost).
 TODO: photoreal polish (desert too orange, bunker murky red, city windows regular/no smoke, rocks low-poly, no DoF/grain, Jesse the cat not visible in cage, datacenter emissives vs new glow() helper); InteractPrompt wiring; reset GlobalAmbientLight on bunker exit; Windows laptop test + Windows release build; push game-factory commit 0a3b57e (branch multilang; user must push if classifier denies) and fix its DeviceLost note (now resolved: Wayland); update docs/site as visuals improve.
+
+## Update after photoreal round 2 (HEAD c37a195)
+Done: 4-agent pass (desert/bunker+datacenter/city+characters/postfx). Bunker best; city better but flat asphalt, boxy cars, thin fire/smoke; desert still orange/washed; datacenter grainy/dark; Jesse now visible in cage; Pete 3.8m; fur-shell rats. `--rt` renders broken (out/final_rt_1.png) -> experimental.
+Open: Pete hit sphere in src/entities/player.rs still sized for 2.4m; ground materials; perf unmeasured; Windows/NVIDIA untested. Agent a96e1f1053d38b1b9 is updating Pages/docs and publishing release v0.1.1 (relay URLs when done).
+game-factory commits 0a3b57e, 16cb05e unpushed (user must `git push` there). Tracker restart: TRACKER_PORT=4795 TRACKER_HOST=0.0.0.0 setsid nohup node tools/swarm-tracker/dashboard/server.mjs
