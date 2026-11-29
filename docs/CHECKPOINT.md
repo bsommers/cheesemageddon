@@ -34,3 +34,7 @@ Sky investigation: volcano sky hard-edged flat cloud plateaus are NOT from the H
 
 ## Update (volcano sky + mid-distance)
 Sky root cause: gen_volcano_sky.py cloud smoothstep too narrow + steep rim-light gradient -> hard-edged plateaus. Fixed (wider transition, blurred cloud/rim, billow mottling). View an .hdr with `convert x.hdr -evaluate Pow 0.45 out.png`. Volcano mid-distance: +90 mid boulders (no collision) and a second ridge layer (d 165-225). Gain is modest; boulders dark-on-dark. Open: volcano ground still flat/dark in 20-130 m, perf unmeasured, Windows/NVIDIA untested, --rt broken.
+
+## Update (perf measurement)
+New: `tools/bench.sh <level|all> [--bench-frames N]` (game flag `--bench`, src/render/bench.rs: vsync off, 240-frame warm-up, prints `BENCH avg_fps p50/p95/p99`). Hardware: RX 7900 XTX (RADV), 1280x720, dev profile (opt+debuginfo), Xvfb. CAVEAT: Xvfb software WSI paces at 60 fps, so levels at 60.0 are only lower bounds (no headroom info); first run after a build is noisy (shader compile / other GPU load) -- repeat it.
+Results (300-600 frames): desert 60 (capped), datacenter 60, volcano 60, bunker ~37 (27 ms, p99 39), city ~42 (avg 23.8 ms, p95 42, p99 55 ms) = heaviest. City A/B (fps): base 42; NOMB 50.6, NOBLOOM 51.6, NOPLUME 51.7, NOTAA 45.5, NOVOL 45.3, NODOF 43.4, NOSSAO 41.5. So city cost = motion blur + bloom + smoke/fire plume overdraw, none dominant. Not measured: real window on Wayland/NVIDIA/Windows, release profile, uncapped headroom.

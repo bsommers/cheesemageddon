@@ -28,6 +28,7 @@ pub mod mats;
 pub mod props;
 pub mod procvm;
 pub mod sky;
+mod bench;
 mod shotcam;
 mod vignette;
 
@@ -247,7 +248,7 @@ impl Plugin for RenderPlugin {
             .init_resource::<LookPreset>()
             .insert_resource(GlobalAmbientLight::default())
             .insert_resource(ClearColor(Color::srgb(0.5, 0.5, 0.5)))
-            .add_plugins((sky::SkyPlugin, shotcam::ShotCamPlugin, vignette::VignettePlugin))
+            .add_plugins((sky::SkyPlugin, shotcam::ShotCamPlugin, bench::BenchPlugin, vignette::VignettePlugin))
             .add_observer(attach_camera_stack)
             .add_systems(Startup, detect_rt)
             .add_systems(OnEnter(AppState::Playing), select_preset.before(SpawnSet::Level))

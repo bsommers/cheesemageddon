@@ -7,7 +7,7 @@ fn main() {
     let rt = std::env::args().any(|a| a == "--rt") && !std::env::args().any(|a| a == "--no-rt");
     let mut wgpu = WgpuSettings::default();
     if rt { wgpu.features |= SolariPlugins::required_wgpu_features(); }
-    app.add_plugins(DefaultPlugins.set(BevyRenderPlugin { render_creation: RenderCreation::Automatic(Box::new(wgpu)), ..default() }).set(AssetPlugin { file_path: asset_root(), ..default() }).set(WindowPlugin { primary_window: Some(Window { title: "Cheesemageddon".into(), ..default() }), ..default() }));
+    app.add_plugins(DefaultPlugins.set(BevyRenderPlugin { render_creation: RenderCreation::Automatic(Box::new(wgpu)), ..default() }).set(AssetPlugin { file_path: asset_root(), ..default() }).set(WindowPlugin { primary_window: Some(Window { title: "Cheesemageddon".into(), present_mode: if std::env::args().any(|a| a == "--bench") { bevy::window::PresentMode::AutoNoVsync } else { bevy::window::PresentMode::AutoVsync }, ..default() }), ..default() }));
     app.add_plugins((flow::FlowPlugin, render::RenderPlugin, audio::AudioPlugin, ui::UiPlugin,
         levels::desert::DesertPlugin, levels::bunker::BunkerPlugin, levels::datacenter::DatacenterPlugin, levels::city::CityPlugin, levels::volcano::VolcanoPlugin,
         entities::player::PlayerPlugin, entities::enemies::EnemiesPlugin, entities::boss::BossPlugin,
