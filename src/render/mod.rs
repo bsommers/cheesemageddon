@@ -345,7 +345,7 @@ fn post_tune(l: LevelId, p: &mut LookPreset) {
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
         LevelId::Volcano => { p.temperature = 0.03; p.tint = 0.0; p.shadow_gamma = 1.12; p.highlight_gain = 0.95; p.grain = 0.024; p.vignette = 0.45; p.dof_aperture = 1.5; }
-        LevelId::City => { p.temperature = -0.13; p.shadow_gamma = 1.1; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
+        LevelId::City => { p.temperature = -0.13; p.midtone_gamma = 1.08; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
     }
 }
 
