@@ -67,6 +67,8 @@ pub struct LookPreset {
     /// Post-FX grade (additive fields): tint (green-magenta), shadow lift/highlight gain, film grain, lateral CA, vignette, DoF aperture (f-stops, 0 = off).
     pub tint: f32,
     pub shadow_gamma: f32,
+    /// Midtone gamma (>1 brightens). Use this instead of `shadow_gamma` for the desert: a shadows-section gamma produces hard, posterised grey patches on lit terrain.
+    pub midtone_gamma: f32,
     pub highlight_gain: f32,
     pub grain: f32,
     pub chroma: f32,
@@ -103,6 +105,7 @@ impl LookPreset {
             temperature: 0.0,
             tint: 0.0,
             shadow_gamma: 1.0,
+            midtone_gamma: 1.0,
             highlight_gain: 1.0,
             grain: 0.03,
             chroma: 0.006,
@@ -338,7 +341,7 @@ fn fog_for(p: &LookPreset) -> DistanceFog {
 /// Per-level post-FX grade (kept out of the level preset fns so look tuning and post tuning don't collide).
 fn post_tune(l: LevelId, p: &mut LookPreset) {
     match l {
-        LevelId::Desert => { p.temperature = -0.02; p.tint = 0.02; p.shadow_gamma = 1.18; p.highlight_gain = 0.94; p.grain = 0.018; p.dof_aperture = 1.5; }
+        LevelId::Desert => { p.temperature = -0.02; p.tint = 0.02; p.midtone_gamma = 1.18; p.highlight_gain = 0.94; p.grain = 0.018; p.dof_aperture = 1.5; }
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.022; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.022; p.vignette = 0.45; p.dof_aperture = 1.5; }
         LevelId::Volcano => { p.temperature = 0.03; p.tint = 0.0; p.shadow_gamma = 1.12; p.highlight_gain = 0.95; p.grain = 0.024; p.vignette = 0.45; p.dof_aperture = 1.5; }
@@ -351,7 +354,7 @@ fn grading_for(p: &LookPreset) -> ColorGrading {
     ColorGrading {
         global: ColorGradingGlobal { post_saturation: p.saturation, temperature: p.temperature, tint: p.tint, ..default() },
         shadows: ColorGradingSection { gamma: p.shadow_gamma, ..default() },
-        midtones: ColorGradingSection { contrast: p.contrast, ..default() },
+        midtones: ColorGradingSection { contrast: p.contrast, gamma: p.midtone_gamma, ..default() },
         highlights: ColorGradingSection { gain: p.highlight_gain, ..default() },
     }
 }
