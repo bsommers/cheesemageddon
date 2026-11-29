@@ -49,7 +49,7 @@ fn spawn_grain(mut commands: Commands, mut images: ResMut<Assets<Image>>, existi
         let b = (seed & 0xff) as f32 / 255.0;
         let g = ((a + b) * 0.5 - 0.5) * 2.0; // triangular-ish distribution in -1..1
         let v = if g > 0.0 { 255 } else { 0 };
-        data.extend_from_slice(&[v, v, v, (g.abs() * 255.0 * preset.grain.clamp(0.0, 0.5)) as u8]);
+        data.extend_from_slice(&[v, v, v, (g.abs() * 255.0 * preset.grain.clamp(0.0, 0.5) * if g > 0.0 { 0.35 } else { 1.0 }) as u8]);
     }
     let mut img = Image::new(Extent3d { width: N, height: N, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD);
     img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor { address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::Repeat, ..ImageSamplerDescriptor::nearest() });

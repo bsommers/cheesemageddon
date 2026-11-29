@@ -26,3 +26,6 @@ Known: desert grey outlined patches on hills facing sun (shadow cascade 140m + v
 ## Update (v0.1.3)
 v0.1.3 pre-release published (Linux x86_64 only). Desert grey/posterised hill patches were NOT shadow cascades: they came from ColorGrading `shadows.gamma` (luminance-weighted, flips per pixel on lit surfaces, amplified by chroma aberration/TAA). Lesson: do not use shadow gamma/lift for brightening; use `LookPreset.midtone_gamma`. Desert and city now use midtone_gamma (city had mild blotchy road patches); bunker, datacenter and volcano were checked and left on shadow_gamma (1.05-1.12, clean). Volcano/datacenter dark-area grain is not grading related (same with shadow gamma neutralised).
 Open: volcano dark/grainy sky and ground (likely TAA/SSAO/grain, not grading); mid-distance weak; perf unmeasured; Windows/NVIDIA untested; --rt broken.
+
+## Update (grain fix)
+Volcano/bunker/datacenter "grainy dark" WAS the film-grain overlay (src/render/vignette.rs): white speckles alpha-blended in display space on near-black. Fixed: white speckle alpha x0.35, grain 0.01 on dark levels. Verify via `CHEESE_NOGRAIN=1` A/B (PNG size is a good noise proxy). Remaining open: volcano muddy sky/contour, mid-distance weak, perf unmeasured, Windows/NVIDIA untested, --rt broken.
