@@ -68,15 +68,17 @@ dens = blur(dens, 5.0)
 dens = (dens - dens.mean()) / dens.std()
 fine = fbm(40, 20, 5)
 dens = dens + (fine - 0.5) * 2.2 * (0.5 + 0.5 * np.clip(dens + 1, 0, 1))   # wispy billows, mostly inside the cloud bank
-t_ = np.clip((dens + 0.7) / 2.4, 0, 1)
+t_ = np.clip((dens + 1.6) / 4.6, 0, 1)
 cloud = t_ * t_ * (3 - 2 * t_)
+cloud = blur(cloud, 3.0)
 cloud *= np.clip(elv / 0.03 + 0.3, 0, 1)
 shift = 7
-under_grad = np.clip(np.roll(dens, shift, axis=0) - dens, 0, None) * 14.0   # density falls going up => lit underside
+under_grad = blur(np.clip(np.roll(dens, shift, axis=0) - dens, 0, None), 2.5) * 7.0   # density falls going up => lit underside
 under = np.clip(1.0 - (np.clip(elv, 0, None) / 1.1), 0, 1) ** 1.3
 ash = np.array([0.028, 0.017, 0.015])
 lit = np.array([1.0, 0.22, 0.03]) * (0.05 + 0.9 * under + 0.12 * glow)[..., None] * np.clip(0.12 + under_grad * 1.4, 0, 2.5)[..., None] * (0.55 + 0.9 * fine)[..., None]
-sky = base * (1 - 0.82 * cloud[..., None]) + cloud[..., None] * (ash + lit)
+shade = (0.55 + 0.9 * fbm(30, 15, 5))[..., None]   # billow mottling so cloud interiors are not flat
+sky = base * (1 - 0.82 * cloud[..., None]) + cloud[..., None] * (ash * shade + lit)
 
 # thin glowing fissures between clouds near the horizon
 seam = np.clip(1 - np.abs(fbm(7, 4) - 0.5) * 8, 0, 1) ** 3 * cloud * under
