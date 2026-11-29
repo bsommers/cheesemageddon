@@ -29,3 +29,5 @@ Open: volcano dark/grainy sky and ground (likely TAA/SSAO/grain, not grading); m
 
 ## Update (grain fix)
 Volcano/bunker/datacenter "grainy dark" WAS the film-grain overlay (src/render/vignette.rs): white speckles alpha-blended in display space on near-black. Fixed: white speckle alpha x0.35, grain 0.01 on dark levels. Verify via `CHEESE_NOGRAIN=1` A/B (PNG size is a good noise proxy). Remaining open: volcano muddy sky/contour, mid-distance weak, perf unmeasured, Windows/NVIDIA untested, --rt broken.
+
+Sky investigation: volcano sky hard-edged flat cloud plateaus are NOT from the HDR resolution (2048x1024 gave identical shapes), not from DoF/volumetric fog/bloom (A/B'd), not grain. Generator now uses a smooth sqrt floor instead of hard max() on channels (cosmetic). Needs numpy: use /datanapps/venv-cheese/bin/python. Next suspect: cloud rim/under_grad term or tonemapping; try viewing the .hdr directly.

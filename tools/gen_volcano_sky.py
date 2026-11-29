@@ -93,8 +93,8 @@ sky[sparks] += np.array([6.0, 2.0, 0.3])
 
 # RGBE shares one exponent per pixel, so a channel far below the brightest one is quantised coarsely and the decoder's
 # rounding bias shows up as hard hue steps wherever the exponent changes. Keep every channel within ~14x of the max.
-sky[..., 1] = np.maximum(sky[..., 1], 0.28 * sky[..., 0])
-sky[..., 2] = np.maximum(sky[..., 2], 0.10 * sky[..., 0])
+sky[..., 1] = np.sqrt(sky[..., 1] ** 2 + (0.28 * sky[..., 0]) ** 2)   # smooth floor (a hard max() makes visible contour lines)
+sky[..., 2] = np.sqrt(sky[..., 2] ** 2 + (0.10 * sky[..., 0]) ** 2)
 
 
 def rgbe(a):
