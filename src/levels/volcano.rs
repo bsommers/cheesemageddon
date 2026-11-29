@@ -1015,6 +1015,30 @@ fn build_volcano(
         b.spawn(spires[dn as usize % 4].clone(), &spire_mat, Transform::from_xyz(x, -0.05, z).with_rotation(Quat::from_euler(EulerRot::YXZ, hash1(dn * 5 + 4) * 6.28, (hash1(dn * 5 + 5) - 0.5) * 0.6, (hash1(dn * 7) - 0.5) * 0.6)).with_scale(Vec3::new(s * 1.4, s * (0.6 + hash1(dn * 3) * 0.9), s * 1.4)));
     }
 
+    // mid-size boulders (1.5-5 m) so the 20-130 m band has silhouettes and scale cues; no collision, kept off the spawn
+    let mut placed = 0;
+    let mut bn = 0u32;
+    while placed < 90 && bn < 3000 {
+        bn += 1;
+        let (x, z) = ((hash1(bn * 11 + 1) * 2.0 - 1.0) * HALF, (hash1(bn * 11 + 2) * 2.0 - 1.0) * HALF);
+        let pt = Vec2::new(x, z);
+        if in_hazard(pt, 4.0) || on_bridge(pt, 4.0) || pt.distance(Vec2::new(0.0, HALF - 20.0)) < 16.0 { continue; }
+        placed += 1;
+        let r = 1.2 + hash1(bn * 11 + 3).powi(2) * 3.2;
+        let h = r * (0.9 + hash1(bn * 11 + 4) * 1.6);
+        b.spawn(spires[bn as usize % 4].clone(), &spire_mat, Transform::from_xyz(x, -0.2, z).with_rotation(Quat::from_euler(EulerRot::YXZ, hash1(bn * 11 + 5) * 6.28, (hash1(bn * 11 + 6) - 0.5) * 0.25, (hash1(bn * 11 + 7) - 0.5) * 0.25)).with_scale(Vec3::new(r * 1.3, h, r * 1.3)));
+    }
+    // second ridge layer between the wall and the far ridge (fog separates the layers)
+    for i in 0..40 {
+        let ang = (i as f32 / 40.0) * std::f32::consts::TAU + hash1(i + 500) * 0.15;
+        let (s, c) = ang.sin_cos();
+        if c < -0.2 { continue; }
+        let d = 165.0 + hash1(i * 3 + 501) * 60.0;
+        let r = 9.0 + hash1(i * 5 + 502) * 14.0;
+        let h = 22.0 + hash1(i * 7 + 503) * 45.0;
+        b.spawn(spires[i as usize % 4].clone(), &spire_mat, Transform::from_xyz(s * d, -3.0, c * d).with_rotation(Quat::from_rotation_y(hash1(i * 11 + 504) * 6.28)).with_scale(Vec3::new(r * 1.3, h, r * 1.3)));
+    }
+
     // ---- braziers + flames
     let flame_img = images.add(gfx::flame_image());
     let flame_mat = mats.add(StandardMaterial { base_color: Color::linear_rgb(1.5, 0.7, 0.2), base_color_texture: Some(flame_img), unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, ..default() });
