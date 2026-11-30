@@ -72,6 +72,8 @@ pub struct LookPreset {
     pub midtone_gamma: f32,
     pub highlight_gain: f32,
     pub grain: f32,
+    /// Camera motion blur (full-screen cost; off on the overdraw-heavy city).
+    pub motion_blur: bool,
     pub chroma: f32,
     pub vignette: f32,
     pub dof_aperture: f32,
@@ -109,6 +111,7 @@ impl LookPreset {
             midtone_gamma: 1.0,
             highlight_gain: 1.0,
             grain: 0.03,
+            motion_blur: true,
             chroma: 0.006,
             vignette: 0.35,
             dof_aperture: 2.8,
@@ -300,7 +303,7 @@ fn attach_camera_stack(
         fog_for(&preset),
     ));
     if !off("NOVOL") { e.insert(VolumetricFog { ambient_intensity: 0.0, ..default() }); }
-    if !off("NOMB") { e.insert(MotionBlur { shutter_angle: 0.25, samples: 2 }); }
+    if !off("NOMB") && preset.motion_blur { e.insert(MotionBlur { shutter_angle: 0.25, samples: 2 }); }
     if !off("NOPOST") {
         e.insert((
             ChromaticAberration { intensity: preset.chroma, max_samples: 6, ..default() },
@@ -346,7 +349,7 @@ fn post_tune(l: LevelId, p: &mut LookPreset) {
         LevelId::Bunker => { p.temperature = -0.05; p.tint = 0.06; p.shadow_gamma = 1.08; p.grain = 0.01; p.vignette = 0.5; p.chroma = 0.008; p.dof_aperture = 1.5; }
         LevelId::Datacenter => { p.temperature = -0.2; p.tint = -0.02; p.shadow_gamma = 1.05; p.grain = 0.01; p.vignette = 0.45; p.dof_aperture = 1.5; }
         LevelId::Volcano => { p.temperature = 0.03; p.tint = 0.0; p.shadow_gamma = 1.12; p.highlight_gain = 0.95; p.grain = 0.01; p.vignette = 0.45; p.dof_aperture = 1.5; }
-        LevelId::City => { p.temperature = -0.13; p.midtone_gamma = 1.08; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; }
+        LevelId::City => { p.temperature = -0.13; p.midtone_gamma = 1.08; p.highlight_gain = 0.97; p.grain = 0.02; p.dof_aperture = 1.5; p.motion_blur = false; }
     }
 }
 

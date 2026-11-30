@@ -1479,7 +1479,7 @@ fn build_city(
     for (fp, fs) in fires.iter().take(8) { info!("city: tower fire at {fp:?} scale {fs}"); }
     for (k, (fp, fs)) in fires.iter().enumerate() {
         if k % 2 == 0 {
-            b.smoke(&mut mats, &fx, *fp + Vec3::Y * 2.0, 44, 24.0 + fs * 2.0, 5.5, 0.9, &mut rng);
+            b.smoke(&mut mats, &fx, *fp + Vec3::Y * 2.0, 28, 29.0 + fs * 2.4, 5.5, 0.9, &mut rng);
         }
     }
     // barricades: rows of jersey barriers
@@ -1550,7 +1550,7 @@ fn build_city(
     for k in 0..5 {
         let a = k as f32 / 5.0 * tau + 0.4;
         let r = rng.random_range(300.0..420.0);
-        b.smoke(&mut mats, &fx, Vec3::new(a.cos() * r, 40.0, a.sin() * r), 30, 60.0, 7.0, 0.5, &mut rng);
+        b.smoke(&mut mats, &fx, Vec3::new(a.cos() * r, 40.0, a.sin() * r), 16, 78.0, 7.0, 0.5, &mut rng);
     }
 
     // ---- spawns ----
