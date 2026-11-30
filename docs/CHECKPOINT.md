@@ -43,3 +43,12 @@ Results (300-600 frames): desert 60 (capped), datacenter 60, volcano 60, bunker 
 City: motion blur off (new LookPreset.motion_blur, default true), tower-fire smoke 44->28 puffs (size x1.2), far smoke columns 30->16 (size 60->78). Visuals checked in a shot. Gain NOT confirmed: a Godot process (user's other job, load avg ~16) is contending for the GPU, making benches bimodal (11-27 fps even on untouched desert, which was 60 earlier). Re-run `tools/bench.sh city` (compare old/new via CHEESE_BIN) once the machine is idle. Expected: ~+8 fps from NOMB, up to ~+9 from plume, per earlier A/B. Tip: `git stash pop` fails if .tracker/* auto-changed; `git checkout -- .tracker` first.
 
 A/B tool: `tools/ab_bench.sh <level> <binA> <binB> [runs] [frames]` alternates A/B and prints medians. First 10x300 city run (old vs new, load avg 16-19 from other jobs): old median 38.0 fps, new 23.7 fps, both with huge spread (new min 10.9, max 49.7) -> INCONCLUSIVE, machine too loaded. Note: smoke trim keeps fill area ~unchanged (fewer but larger puffs: 28*1.2^2 vs 44), so only the motion-blur removal should help; to cut overdraw, shrink size/alpha, not just count.
+
+## Checkpoint (session end, HEAD cfc9d79, pushed to origin/master)
+State: clean except auto-modified .tracker/* and .gitignore (never commit/stash those; `git checkout -- .tracker` before stash pop). 80 tests pass. Build: CARGO_TARGET_DIR=/datanapps/cargo-target/cheesemageddon. Python w/ numpy: /datanapps/venv-cheese/bin/python.
+Done this session: grain fix (dark levels), volcano sky regen (soft clouds), volcano mid boulders + 2nd ridge, `--bench` + tools/bench.sh + tools/ab_bench.sh, city motion blur off + smoke trim.
+Open / next:
+1. Re-run `tools/ab_bench.sh city /datanapps/cheese-old /datanapps/cheese-new 10 300` on an IDLE machine (user's Godot/rustc jobs cause load 14-19 and bimodal noise). If new is slower, revert smoke trim (fill area unchanged) and keep motion-blur-off; to cut overdraw shrink size/alpha.
+2. Volcano 20-130 m ground flat/dark (needs rim light or lava-lit variation).
+3. Release-profile and real-window perf; Windows/NVIDIA untested; --rt broken.
+4. game-factory commits (58cd00a, 0a3b57e, 16cb05e, 37bb622) are local; user must push; backport bench.sh/ab_bench.sh and the grain/shadow-gamma lessons there.
