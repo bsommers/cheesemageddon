@@ -737,7 +737,8 @@ fn build_volcano(
     // ---- ground: gentle visual heightfield (<= ~0.1 m relief on the plain, mounds outside) with lava banks carved into it.
     // Colliders and spawns stay on the flat y=0 plane; the lava surface sits LAVA_Y below it.
     let ground_mat = {
-        let mut g = tex_pbr(&server, "desert", "rock_dry", Vec2::splat(1.0), Color::srgb(0.36, 0.29, 0.26), 0.95, 0.0);
+        let mut g = tex_pbr(&server, "desert", "rock_dry", Vec2::splat(1.0), Color::srgb(0.52, 0.41, 0.36), 0.95, 0.0);
+        g.emissive = LinearRgba::new(0.010, 0.0035, 0.001, 1.0); // furnace bounce: the plain is never pure black
         g.reflectance = 0.1; // grazing-angle sky reflections on the carved banks washed out to flat yellow otherwise
         mats.add(g)
     };

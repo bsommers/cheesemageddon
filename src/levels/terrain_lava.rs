@@ -108,7 +108,13 @@ pub fn ground_colour(p: Vec2, e: f32) -> [f32; 4] {
     let n = fbm(p.x * 0.7, p.y * 0.7, 91, 3);
     let s = scorch(e, n);
     let ash = (1.0 + 0.22 * (fbm(p.x * 0.06, p.y * 0.06, 93, 3) - 0.5) * 2.0) * (0.92 + 0.16 * fbm(p.x * 2.3, p.y * 2.3, 95, 2));
-    [s[0] * ash, s[1] * ash, s[2] * ash, 1.0]
+    // mid-distance breakup: big char/pale-ash patches (30-60 m) and streaks (8-15 m) so the plain is not one flat dark sheet
+    let patch = 1.0 + 0.55 * (fbm(p.x * 0.022, p.y * 0.022, 97, 3) - 0.5) * 2.0;
+    let streak = 1.0 + 0.30 * (fbm(p.x * 0.11, p.y * 0.035, 99, 3) - 0.5) * 2.0;
+    let k = (patch * streak).clamp(0.6, 1.7);
+    // furnace bounce: the plain warms toward the volcano foot (z < 0) and near big heat
+    let warm = ss(-40.0, -130.0, p.y) * 0.5 + (1.0 - ss(0.0, 30.0, e.max(0.0))) * 0.25;
+    [s[0] * ash * k * (1.0 + 0.5 * warm), s[1] * ash * k * (1.0 + 0.1 * warm), s[2] * ash * k * (1.0 - 0.25 * warm), 1.0]
 }
 
 /// Gentle visual relief at `p`: ash ripples and drifts (<= ~0.07 m) over the whole plain, plus big mounds in a ring

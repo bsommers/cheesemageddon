@@ -52,3 +52,7 @@ Open / next:
 2. Volcano 20-130 m ground flat/dark (needs rim light or lava-lit variation).
 3. Release-profile and real-window perf; Windows/NVIDIA untested; --rt broken.
 4. game-factory commits (58cd00a, 0a3b57e, 16cb05e, 37bb622) are local; user must push; backport bench.sh/ab_bench.sh and the grain/shadow-gamma lessons there.
+
+## Update (2026-11-30): city A/B + volcano ground
+- City A/B (8 alternating runs, load ~8-11): old 12.4 fps vs new 12.4 fps median -> the motion-blur/smoke trim changed nothing measurable. City is ~12 fps in the Xvfb env while desert hits the 60 cap: bottleneck is elsewhere. Next: sweep NOSSAO/NOTAA/NOVOL/NODOF/NOBLOOM on city to find it.
+- Volcano ground: ground_mat albedo 0.36->0.52 + faint warm emissive (furnace bounce); ground_colour (terrain_lava.rs) gained 30-60 m patches, streaks and a warm tint toward the volcano. Mid-distance now brown-lit rather than black.
