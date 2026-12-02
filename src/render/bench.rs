@@ -18,7 +18,7 @@ impl Plugin for BenchPlugin {
     }
 }
 
-fn record(time: Res<Time<Real>>, mut b: ResMut<Bench>, mut exit: MessageWriter<AppExit>) {
+fn record(time: Res<Time<Real>>, mut b: ResMut<Bench>, mut exit: MessageWriter<AppExit>, meshes: Query<&ViewVisibility, With<Mesh3d>>, all: Query<Entity>, lights: Query<(), Or<(With<PointLight>, With<SpotLight>)>>) {
     let want: usize = std::env::args().skip_while(|a| a != "--bench-frames").nth(1).and_then(|s| s.parse().ok()).unwrap_or(600);
     b.frame += 1;
     if b.frame <= WARMUP { return; }
@@ -28,6 +28,7 @@ fn record(time: Res<Time<Real>>, mut b: ResMut<Bench>, mut exit: MessageWriter<A
     v.sort_by(|a, c| a.total_cmp(c));
     let avg = v.iter().sum::<f32>() / v.len() as f32;
     let pct = |p: f32| v[((v.len() as f32 * p) as usize).min(v.len() - 1)];
-    println!("BENCH frames={} avg_fps={:.1} avg_ms={:.2} p50={:.2} p95={:.2} p99={:.2} max={:.2}", v.len(), 1000.0 / avg, avg, pct(0.5), pct(0.95), pct(0.99), v[v.len() - 1]);
+    let vis = meshes.iter().filter(|v| v.get()).count();
+    println!("BENCH meshes={} visible={} entities={} lights={} frames={} avg_fps={:.1} avg_ms={:.2} p50={:.2} p95={:.2} p99={:.2} max={:.2}", meshes.iter().count(), vis, all.iter().count(), lights.iter().count(), v.len(), 1000.0 / avg, avg, pct(0.5), pct(0.95), pct(0.99), v[v.len() - 1]);
     exit.write(AppExit::Success);
 }

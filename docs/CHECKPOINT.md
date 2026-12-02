@@ -56,3 +56,9 @@ Open / next:
 ## Update (2026-11-30): city A/B + volcano ground
 - City A/B (8 alternating runs, load ~8-11): old 12.4 fps vs new 12.4 fps median -> the motion-blur/smoke trim changed nothing measurable. City is ~12 fps in the Xvfb env while desert hits the 60 cap: bottleneck is elsewhere. Next: sweep NOSSAO/NOTAA/NOVOL/NODOF/NOBLOOM on city to find it.
 - Volcano ground: ground_mat albedo 0.36->0.52 + faint warm emissive (furnace bounce); ground_colour (terrain_lava.rs) gained 30-60 m patches, streaks and a warm tint toward the volcano. Mid-distance now brown-lit rather than black.
+
+## Update (2026-12-01): city bottleneck hunt
+- BENCH line now prints meshes/visible/entities/lights. desert: 2632 visible meshes, 11 lights, 60 fps cap. city: 8756 visible, 108 lights, ~13-26 fps. volcano: 3901 visible, 43 lights, ~12 fps.
+- Debug toggles are `CHEESE_NOxxx` (earlier sweep used bare `NOSSAO` = no-ops; discard it). Shadows: `CHEESE_NOSHADOW`.
+- Corrected sweeps (3 passes) are pure noise: fps clusters at ~12.5/26/45 whatever is disabled (GPU shared with other jobs). Only mild signals: NOSHADOW ~+1 fps. fps cannot attribute cost on this box.
+- Real lead: city has 3.3x the visible meshes and ~10x the lights of the desert. Next: cap/merge lights (point/spot count) and merge static city meshes; measure by counts + GPU timestamps, not fps.
