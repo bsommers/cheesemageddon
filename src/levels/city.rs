@@ -105,6 +105,27 @@ fn make_image_ex(w: u32, h: u32, data: Vec<u8>, repeat: bool, srgb: bool) -> Ima
 }
 fn make_image(w: u32, h: u32, data: Vec<u8>) -> Image { make_image_ex(w, h, data, true, true) }
 
+/// Grey LED-sign texture (multiplies the neon colour): bright frame, dim backing, rows of lit "text" bars as a dot matrix.
+fn sign_tex() -> Image {
+    let (w, h) = (128u32, 128u32);
+    let mut d = vec![255u8; (w * h * 4) as usize];
+    let rows = 5u32;
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            let frame = 0.0f32;
+            let (ry, rv) = ((v * rows as f32) as u32, (v * rows as f32).fract());
+            let len = 0.4 + 0.55 * vnoise(ry as f32 * 3.7, 1.0, 11);
+            let bar = (rv > 0.2 && rv < 0.8 && u > 0.05 && u < 0.05 + len * 0.9) as u8 as f32;
+            let dot = if (x % 3 != 0) && (y % 3 != 0) { 1.0 } else { 0.55 };
+            let k = (0.16 + 0.84 * bar * dot).max(frame * 0.95) * (0.9 + 0.1 * vnoise(u * 40.0, v * 40.0, 5));
+            let c = (k.clamp(0.0, 1.0) * 255.0) as u8;
+            put(&mut d, w, x, y, [c, c, c, 255]);
+        }
+    }
+    make_image_ex(w, h, d, true, true)
+}
+
 fn put(buf: &mut [u8], w: u32, x: u32, y: u32, c: [u8; 4]) {
     let i = ((y * w + x) * 4) as usize;
     buf[i..i + 4].copy_from_slice(&c);
@@ -894,12 +915,15 @@ fn build_city(
     let cone_m = mats.add(StandardMaterial { base_color: Color::srgb(0.8, 0.22, 0.03), perceptual_roughness: 0.5, ..default() });
     let barrel_m = mats.add(StandardMaterial { base_color: Color::srgb(0.3, 0.1, 0.05), metallic: 0.7, perceptual_roughness: 0.55, ..default() });
     let barrel_blue = mats.add(StandardMaterial { base_color: Color::srgb(0.06, 0.14, 0.3), metallic: 0.5, perceptual_roughness: 0.5, ..default() });
+    let sign_t = images.add(sign_tex());
     let neons: Vec<Handle<StandardMaterial>> = [(1.0, 0.1, 0.6), (0.1, 1.0, 0.9), (1.0, 0.75, 0.1), (0.4, 1.0, 0.2)]
         .iter()
         .map(|&(r, g, bl)| {
             mats.add(StandardMaterial {
                 base_color: Color::srgb(r * 0.3, g * 0.3, bl * 0.3),
-                emissive: crate::render::mats::glow(r * 6.0, g * 6.0, bl * 6.0),
+                emissive: crate::render::mats::glow(r * 4.5, g * 4.5, bl * 4.5),
+                emissive_texture: Some(sign_t.clone()),
+                uv_transform: Affine2::from_scale(Vec2::splat(0.5)),
                 ..default()
             })
         })

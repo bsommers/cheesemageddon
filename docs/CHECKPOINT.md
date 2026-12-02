@@ -68,3 +68,6 @@ Open / next:
 - Next focus: visuals. Open: volcano ground only checked from spawn view; city/desert/others unreviewed this session.
 - Desert vent beams: 4 nested frustums (rs 2.4..0.7, alpha .16..34) = soft gaussian shaft instead of hard cylinder (desert.rs beam_mesh takes alpha; frustum has only top/bottom verts so don't add per-height fades). Remaining visual weak spots: desert far hills faceted white low-poly; city/datacenter floors flat.
 - Desert far hills fixed: they were white/lavender because of DistanceFog (ExpSq 0.0007, cold blue) not baked haze. Desert fog now (0.78,0.79,0.84) @ 0.00052; far_rock tint (0.78,0.66,0.56); baked haze warm (0.82,0.72,0.62) @0.38; far grid 325->450 cells. Lesson: far-terrain colour problems -> check DistanceFog first.
+
+## Update: city neon signs
+City asphalt checked from two angles: already fine (cracks, mottling, patches), left alone. Real eyesore was the flat mint neon slabs (factory + billboards + blade signs): added `sign_tex()` LED-matrix emissive texture (tile 2 m, `uv_transform` 0.5) and cut neon emissive 6 -> 4.5. Lesson: `tools/shot.sh` runs the DEBUG binary (`/datanapps/cargo-target/cheesemageddon/debug`), so `cargo build --release` does not change shots; use `cargo build`.
