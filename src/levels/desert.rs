@@ -660,15 +660,15 @@ fn dust_wall_mesh(radius: f32, height: f32, a0: f32, a1: f32) -> Mesh {
 }
 
 /// Tapering light shaft: bright at the base, fading to zero at the top (additive, unlit).
-fn beam_mesh(r: f32, h: f32) -> Mesh {
+fn beam_mesh(r: f32, h: f32, alpha: f32) -> Mesh {
     let mut m: Mesh = ConicalFrustum { radius_top: r * 2.2, radius_bottom: r, height: h }.mesh().resolution(24).build();
     let cols: Vec<[f32; 4]> = match m.attribute(Mesh::ATTRIBUTE_POSITION) {
         Some(VertexAttributeValues::Float32x3(p)) => p
             .iter()
             .map(|v| {
                 let t = (v[1] / h + 0.5).clamp(0.0, 1.0);
-                let k = (1.0 - t).powf(1.8);
-                [0.05, 0.85, 0.4, k * 0.55]
+                let k = (1.0 - t).powf(1.5);
+                [0.05, 0.85, 0.4, k * alpha]
             })
             .collect(),
         _ => vec![],
@@ -821,7 +821,10 @@ fn build_desert(
         commands.spawn((Mesh3d(meshes.add(Annulus::new(7.0 * sc, 12.0 * sc))), MeshMaterial3d(vent_rock.clone()), Transform::from_translation(base + Vec3::Y * 0.4).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
         commands.spawn((Mesh3d(meshes.add(Circle::new(7.5 * sc))), MeshMaterial3d(vent_glow.clone()), Transform::from_translation(base + Vec3::Y * 0.5).with_rotation(Quat::from_rotation_x(-PI / 2.0)), bevy::light::NotShadowCaster, LevelEntity));
         let bh = 150.0 * sc;
-        commands.spawn((Mesh3d(meshes.add(beam_mesh(3.0 * sc, bh))), MeshMaterial3d(beam_mat.clone()), Transform::from_translation(base + Vec3::Y * bh * 0.5), bevy::light::NotShadowCaster, LevelEntity));
+        // nested shafts: wide+faint to narrow+bright approximates a soft gaussian cross-section (no hard cylinder edge)
+        for (rs, al) in [(2.4f32, 0.16f32), (1.7, 0.2), (1.15, 0.26), (0.7, 0.34)] {
+            commands.spawn((Mesh3d(meshes.add(beam_mesh(3.0 * sc * rs, bh, al))), MeshMaterial3d(beam_mat.clone()), Transform::from_translation(base + Vec3::Y * bh * 0.5), bevy::light::NotShadowCaster, LevelEntity));
+        }
         let _ = i;
     }
 
