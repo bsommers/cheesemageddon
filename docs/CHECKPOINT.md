@@ -62,3 +62,4 @@ Open / next:
 - Debug toggles are `CHEESE_NOxxx` (earlier sweep used bare `NOSSAO` = no-ops; discard it). Shadows: `CHEESE_NOSHADOW`.
 - Corrected sweeps (3 passes) are pure noise: fps clusters at ~12.5/26/45 whatever is disabled (GPU shared with other jobs). Only mild signals: NOSHADOW ~+1 fps. fps cannot attribute cost on this box.
 - Real lead: city has 3.3x the visible meshes and ~10x the lights of the desert. Next: cap/merge lights (point/spot count) and merge static city meshes; measure by counts + GPU timestamps, not fps.
+- `CHEESE_MAXLIGHTS=N` (render/mod.rs cap_lights) hides all but N point/spot lights. City, 4 alternating rounds: 108 lights ~14 fps avg, 32 lights ~15, 0 lights ~15 (load avg 13-16). Lights are NOT the city bottleneck. Remaining suspects: visible mesh count (8.7k, CPU draw submission / main-pass), resolution (fill), or just machine load. Next: resolution scaling test and a mesh-visibility cap.

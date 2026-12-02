@@ -255,7 +255,7 @@ impl Plugin for RenderPlugin {
             .add_observer(attach_camera_stack)
             .add_systems(Startup, detect_rt)
             .add_systems(OnEnter(AppState::Playing), select_preset.before(SpawnSet::Level))
-            .add_systems(Update, (unlit_no_shadow, ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
+            .add_systems(Update, (unlit_no_shadow, cap_lights, ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
 
         if let Some(i) = args.iter().position(|a| a == "--shot") {
             let path = args.get(i + 1).cloned().unwrap_or_else(|| "out/render.png".into());
@@ -469,6 +469,16 @@ fn shot_system(
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(req.path.clone()));
         req.taken = true;
     }
+}
+
+/// Debug: `CHEESE_MAXLIGHTS=N` hides every point/spot light beyond the first N (by entity order) to measure light cost.
+fn cap_lights(mut q: Query<(Entity, &mut Visibility), Or<(With<PointLight>, With<SpotLight>)>>, mut done: Local<usize>) {
+    let Some(n) = std::env::var("CHEESE_MAXLIGHTS").ok().and_then(|v| v.parse::<usize>().ok()) else { return };
+    if q.iter().count() == *done { return; }
+    let mut v: Vec<Entity> = q.iter().map(|(e, _)| e).collect();
+    v.sort();
+    for (i, e) in v.iter().enumerate() { if let Ok((_, mut vis)) = q.get_mut(*e) { let want = if i < n { Visibility::Inherited } else { Visibility::Hidden }; if *vis != want { *vis = want; } } }
+    *done = v.len();
 }
 
 /// Unlit meshes (sky dome, sun disc, skyline, muzzle flashes) must not cast shadows: the enclosing
