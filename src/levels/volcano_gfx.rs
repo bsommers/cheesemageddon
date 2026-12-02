@@ -113,7 +113,10 @@ pub fn crack_image(seed: u32) -> Image {
     for y in 0..N {
         for x in 0..N {
             let (u, v) = (x as f32 / N as f32, y as f32 / N as f32);
-            let (px, py) = (u * CELLS as f32, v * CELLS as f32);
+            // domain-warp so the cell borders meander instead of running as straight polygon edges
+            let wu = (pfbm(u, v, 6, 6, seed + 21, 3) - 0.5) * 0.9;
+            let wv = (pfbm(u, v, 6, 6, seed + 22, 3) - 0.5) * 0.9;
+            let (px, py) = (u * CELLS as f32 + wu, v * CELLS as f32 + wv);
             let (cx, cy) = (px.floor() as i32, py.floor() as i32);
             let (mut f1, mut f2) = (9.0f32, 9.0f32);
             for oy in -1..=1 {
@@ -126,7 +129,7 @@ pub fn crack_image(seed: u32) -> Image {
                     if dd < f1 { f2 = f1; f1 = dd; } else if dd < f2 { f2 = dd; }
                 }
             }
-            let edge = f2 - f1;
+            let edge = (f2 - f1 + (pfbm(u, v, 48, 48, seed + 23, 2) - 0.5) * 0.10).max(0.0);
             let width = 0.025 + 0.09 * pfbm(u, v, 5, 5, seed + 5, 3);
             let line = 1.0 - ss(0.0, width, edge);
             let mask = 0.12 + 0.88 * ss(0.42, 0.78, pfbm(u, v, 4, 4, seed + 9, 3));

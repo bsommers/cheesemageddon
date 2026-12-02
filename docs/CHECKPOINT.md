@@ -71,3 +71,6 @@ Open / next:
 
 ## Update: city neon signs
 City asphalt checked from two angles: already fine (cracks, mottling, patches), left alone. Real eyesore was the flat mint neon slabs (factory + billboards + blade signs): added `sign_tex()` LED-matrix emissive texture (tile 2 m, `uv_transform` 0.5) and cut neon emissive 6 -> 4.5. Lesson: `tools/shot.sh` runs the DEBUG binary (`/datanapps/cargo-target/cheesemageddon/debug`), so `cargo build --release` does not change shots; use `cargo build`.
+
+## Update: volcano ground from other angles
+Checked 3 angles (plain, spikes, crater): ground fine apart from the crack network reading as straight-edged polygons. `crack_image` now domain-warps the voronoi (pfbm 6x6, 0.9 cells) and jitters edges (48x, 0.10). Datacenter floor checked and left alone.
