@@ -247,7 +247,7 @@ fn surf(x: f32, z: f32, h: f32, ny: f32) -> Surf {
     let wet = tr::wet_sand_factor((h - WATER_Y).max(0.0) * 4.0, 2.4) * if pool_dist(x, z) < 40.0 { 1.0 } else { 0.0 };
     let crust = bump(pr, 0.60, 0.035);
     let r = (x * x + z * z).sqrt();
-    let haze = sstep(260.0, 1500.0, r).powf(0.8) * 0.5;
+    let haze = sstep(260.0, 1500.0, r).powf(0.8) * 0.38;
     Surf { sp, fine, wet, crust, haze, ny, h, x, z }
 }
 impl Surf {
@@ -263,7 +263,7 @@ impl Surf {
         c *= 1.0 - self.wet * 0.5;
         let l = c.dot(Vec3::new(0.3, 0.59, 0.11));
         c = Vec3::splat(l).lerp(c, 0.85) * Vec3::new(1.1, 1.0, 0.9);
-        let hz = Vec3::new(0.8, 0.77, 0.78);
+        let hz = Vec3::new(0.82, 0.72, 0.62); // warm dusty haze (a grey one turned the far ridges lavender-white)
         c.lerp(hz * (0.6 + 0.4 * l), self.haze)
     }
 }
@@ -319,7 +319,7 @@ fn build_terrain() -> [Mesh; 3] {
 }
 /// Far ridge ring: coarse heightfield out to +-1300 m with the fine terrain's square cut out; haze baked into colours.
 fn build_far() -> [Mesh; 2] {
-    let mut cfg = Heightfield::new(-1300.0, -1300.0, 2600.0, 325);
+    let mut cfg = Heightfield::new(-1300.0, -1300.0, 2600.0, 450);
     cfg.hole = Some((-SIZE / 2.0, SIZE / 2.0, -SIZE / 2.0, SIZE / 2.0));
     cfg.skirt = 8.0;
     let m = tr::build_layers(&cfg, &height, &[
@@ -707,7 +707,7 @@ fn build_desert(
             g.uv_transform = bevy::math::Affine2::from_scale(Vec2::splat(1.0 / 14.0));
             materials.add(g)
         };
-        let far_rock = materials.add(blend(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.95, 0.9, 0.86), 1.0, 0.0, 1.0 / 18.0), 0.15));
+        let far_rock = materials.add(blend(pbr(a, &["rock_dry", "rock_cliff"], Color::srgb(0.78, 0.66, 0.56), 1.0, 0.0, 1.0 / 18.0), 0.15));
         let [f_base, f_rock] = build_far();
         commands.spawn((Mesh3d(meshes.add(f_base)), MeshMaterial3d(far_ground), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
         commands.spawn((Mesh3d(meshes.add(f_rock)), MeshMaterial3d(far_rock), Transform::default(), bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver, LevelEntity));
