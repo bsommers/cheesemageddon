@@ -255,7 +255,7 @@ impl Plugin for RenderPlugin {
             .add_observer(attach_camera_stack)
             .add_systems(Startup, detect_rt)
             .add_systems(OnEnter(AppState::Playing), select_preset.before(SpawnSet::Level))
-            .add_systems(Update, (unlit_no_shadow, cap_lights, ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
+            .add_systems(Update, (unlit_no_shadow, cap_lights, cap_meshes, ensure_sun, apply_look, toggle_rt, sync_rt_cameras).chain());
 
         if let Some(i) = args.iter().position(|a| a == "--shot") {
             let path = args.get(i + 1).cloned().unwrap_or_else(|| "out/render.png".into());
@@ -478,6 +478,16 @@ fn cap_lights(mut q: Query<(Entity, &mut Visibility), Or<(With<PointLight>, With
     let mut v: Vec<Entity> = q.iter().map(|(e, _)| e).collect();
     v.sort();
     for (i, e) in v.iter().enumerate() { if let Ok((_, mut vis)) = q.get_mut(*e) { let want = if i < n { Visibility::Inherited } else { Visibility::Hidden }; if *vis != want { *vis = want; } } }
+    *done = v.len();
+}
+
+/// Debug: `CHEESE_MESHDIV=K` keeps only every Kth mesh entity visible (by entity order) to test whether frame cost follows draw count.
+fn cap_meshes(mut q: Query<(Entity, &mut Visibility), With<Mesh3d>>, mut done: Local<usize>) {
+    let Some(k) = std::env::var("CHEESE_MESHDIV").ok().and_then(|v| v.parse::<usize>().ok()).filter(|k| *k > 1) else { return };
+    if q.iter().count() == *done { return; }
+    let mut v: Vec<Entity> = q.iter().map(|(e, _)| e).collect();
+    v.sort();
+    for (i, e) in v.iter().enumerate() { if let Ok((_, mut vis)) = q.get_mut(*e) { let want = if i % k == 0 { Visibility::Inherited } else { Visibility::Hidden }; if *vis != want { *vis = want; } } }
     *done = v.len();
 }
 
