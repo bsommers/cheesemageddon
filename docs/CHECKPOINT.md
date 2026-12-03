@@ -74,3 +74,11 @@ City asphalt checked from two angles: already fine (cracks, mottling, patches), 
 
 ## Update: volcano ground from other angles
 Checked 3 angles (plain, spikes, crater): ground fine apart from the crack network reading as straight-edged polygons. `crack_image` now domain-warps the voronoi (pfbm 6x6, 0.9 cells) and jitters edges (48x, 0.10). Datacenter floor checked and left alone.
+
+## Checkpoint 2026-12-02 (end of visual polish session)
+State: cheesemageddon master clean at fc91a0c (pushed); only auto-modified `.tracker/*` and `.gitignore` dirty (never commit). 80 tests pass. No background jobs.
+Done this session: city neon LED-matrix signs (85e5126), volcano meandering cracks (fc91a0c); city asphalt and datacenter floor checked and left alone.
+game-factory: branch `backport-cheese-perf-visual` (a58ef38) pushed, PR https://github.com/bsommers/game-factory/pull/14 open (bench.sh/ab_bench.sh, template BenchPlugin, learnings). Untracked template Cargo.lock left out. Older commits 58cd00a/0a3b57e/16cb05e/37bb622 already on origin/main.
+gh: active account is `bsommers` (user: "stay on bsommers for this repo"); nonont1010 cannot create PRs on bsommers/*.
+Open: PR #14 review/merge (user); MAXLIGHTS/MESHDIV/--res code not in template; Windows/NVIDIA build; parked city perf (GPU timestamp queries or idle machine); `--rt` broken.
+Next: ask user; candidates = Windows build, PR #14 follow-up, volcano near-ground detail (optional).
