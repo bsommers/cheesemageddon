@@ -14,7 +14,7 @@
   --accent:#00e5ff; --accent2:#00b8d4; --tabby:#ff9f1c; --rind:#ff9f1c;
   --run:#ff9f1c; --done:#19f0a8; --blocked:#ff9f1c; --failed:#ff3b5c; --queued:#5f84a0; --note:#35c8ff;
   --pro:#ff9f1c; --flash:#00e5ff; --flash_lite:#19f0a8;
-  --opus:#b967ff; --sonnet:#38bdf8; --haiku:#34d399; --fable:#f472b6;
+  --opus:#b967ff; --sonnet:#38bdf8; --haiku:#34d399; --fable:#f472b6; --gpt_oss:#22d3ee;
   --grid-glow:rgba(0,229,255,.18);
   --mono:"JetBrains Mono",ui-monospace,"Cascadia Code","SFMono-Regular",Menlo,Consolas,monospace;
   --sans:"Orbitron","Space Grotesk",system-ui,sans-serif;
@@ -30,7 +30,7 @@ html[data-mode="light"]{
   --ink:#0b1a2b; --ink2:#2d4a66; --ink3:#58738d;
   --accent:#0077b6; --accent2:#0096c7; --run:#d97706; --done:#059669; --failed:#dc2626; --queued:#64748b;
   --pro:#d97706; --flash:#0284c7; --flash_lite:#059669;
-  --opus:#7c3aed; --sonnet:#0284c7; --haiku:#059669; --fable:#db2777;
+  --opus:#7c3aed; --sonnet:#0284c7; --haiku:#059669; --fable:#db2777; --gpt_oss:#0891b2;
   --grid-glow:rgba(0,119,182,.08);
 }
 html[data-palette="mcp-crimson"]{--accent:#ff2a5f;--accent2:#d90429;--line:rgba(255,42,95,.32);--line2:rgba(255,42,95,.56)}
@@ -170,6 +170,7 @@ header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-item
 .m-sonnet{color:var(--sonnet);background:rgba(56,189,248,.12)}
 .m-haiku{color:var(--haiku);background:rgba(52,211,153,.12)}
 .m-fable{color:var(--fable);background:rgba(244,114,182,.12)}
+.m-gpt_oss{color:var(--gpt_oss);background:rgba(34,211,238,.12)}
 .m-{color:var(--ink3)}
 .pill{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font:700 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--sc)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--sc)}
@@ -185,6 +186,67 @@ header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-item
 .c-foot{display:flex;gap:10px;margin-top:6px;font:500 10.5px/1 var(--mono);color:var(--ink3);white-space:nowrap}
 .c-foot b{color:var(--ink2);font-weight:600}
 .c-foot .pct{margin-left:auto;color:var(--sc);font-weight:800}
+.c-tok{display:flex;justify-content:space-between;gap:6px;margin-top:6px;font:500 10px/1.2 var(--mono);color:var(--ink3);white-space:nowrap;overflow:hidden}
+.c-tok b{color:var(--ink2);font-weight:600}
+/* Token KPI strip, per-agent token chips, per-model breakdown, songs */
+.tokstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:-6px 0 14px;padding:8px;border:1px solid var(--line2);border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 9%,var(--panel)),var(--panel))}
+.tk{display:flex;flex-direction:column;gap:3px;padding:4px 10px;border-left:2px solid var(--line2);min-width:0}
+.tk .l{font:700 9px/1 var(--mono);letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;white-space:nowrap}
+.tk .v{font:800 22px/1.1 var(--mono);font-variant-numeric:tabular-nums;color:var(--accent);white-space:nowrap}
+.tk .s{font:500 10px/1.2 var(--mono);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk svg{display:block;width:100%;height:22px}
+.tk.cost .v{color:var(--tabby)}
+.tk.rate .v{color:var(--done)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.c-tok.chips{justify-content:flex-start;overflow:visible;white-space:normal}
+.chip{font:700 10px/1 var(--mono);padding:3px 6px;border-radius:3px;border:1px solid var(--line);background:var(--bg2);color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip i{font-style:normal;color:var(--ink3);font-weight:600;margin-right:3px}
+.chip.cost{color:var(--tabby);border-color:color-mix(in srgb,var(--tabby) 45%,transparent)}
+.chip.live{color:var(--done);border-color:color-mix(in srgb,var(--done) 45%,transparent)}
+.chip.cctx-warn{color:var(--run)}.chip.cctx-crit{color:var(--failed)}
+.chip.none{opacity:.6}
+.unv{color:var(--run);cursor:help;font-size:.8em;margin-left:2px}
+.mtok{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.mtok-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin:6px 0;font:600 11px/1.3 var(--mono)}
+.mtok-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtok-row .c{color:var(--tabby);text-align:right;font-variant-numeric:tabular-nums}
+.mtok-row .b{grid-column:1/-1;height:6px;background:var(--bg2);border:1px solid var(--line);border-radius:3px;overflow:hidden;display:flex}
+.mtok-row .b i{display:block;height:100%}
+.mtok-row .s{grid-column:1/-1;color:var(--ink3);font-size:10px}
+.price-note{font:500 9.5px/1.3 var(--mono);color:var(--ink3);margin-top:6px}
+.song-row{padding:8px 0;border-bottom:1px dashed var(--line)}
+.song-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:5px;min-width:0}
+.song-h b{font:700 11px/1.2 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.song-sub{font:500 10px/1.2 var(--mono);color:var(--ink3)}
+.song-row audio{width:100%;height:32px}
+#songsList{max-height:340px;overflow-y:auto}
+.ctx-wrap{margin-top:4px}
+.ctx-lbl{display:flex;justify-content:space-between;font:500 9.5px/1.2 var(--mono);color:var(--ink3);margin-bottom:2px}
+.ctx-lbl b{color:var(--ink2)}
+.ctx-bar{height:4px;background:var(--bg2);border-radius:2px;overflow:hidden;border:1px solid var(--line)}
+.ctx-bar>i{display:block;height:100%;width:0;transition:width .6s ease}
+.ctx-ok{background:#00e5ff} .ctx-warn{background:#ff9f1c} .ctx-crit{background:#ff3b5c}
+
+/* Token & Context Analytics */
+.tok-wrap{overflow-x:auto}
+.tok-tbl{width:100%;border-collapse:collapse;font:500 11.5px/1.35 var(--mono);min-width:860px}
+.tok-tbl th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line2);font:700 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);cursor:pointer;user-select:none;white-space:nowrap}
+.tok-tbl th:hover{color:var(--accent)}
+.tok-tbl th.num,.tok-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tok-tbl th.on{color:var(--accent)}
+.tok-tbl td{padding:7px 8px;border-bottom:1px dashed var(--line);white-space:nowrap}
+.tok-tbl tbody tr:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.tok-tbl tfoot td{border-top:1px solid var(--line2);border-bottom:0;font-weight:700;color:var(--ink);background:color-mix(in srgb,var(--bg2) 60%,transparent)}
+.tok-name{font-weight:700;color:var(--ink)}
+.tok-sub{font-size:10px;color:var(--ink3);margin-left:6px}
+.tok-ctx{display:inline-flex;align-items:center;gap:7px;justify-content:flex-end;width:100%}
+.tok-mbar{width:64px;height:6px;background:var(--bg2);border:1px solid var(--line);border-radius:3px;overflow:hidden;flex:none}
+.tok-mbar>i{display:block;height:100%;transition:width .5s ease}
+.tok-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tok-card{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.tok-card .l{font:700 9.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);margin-bottom:5px}
+.tok-card .v{font:800 20px/1.1 var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
+.tok-card .s{font:500 10.5px/1.3 var(--mono);color:var(--ink2);margin-top:4px}
 
 /* feed */
 #feed{max-height:420px;min-height:220px;overflow-y:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin}
@@ -235,6 +297,28 @@ header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-item
 .thumb .cap{position:absolute;left:0;right:0;bottom:0;padding:14px 7px 5px;background:linear-gradient(transparent,rgba(2,6,13,.92));font:500 10px/1.2 var(--mono);color:#d8f6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thumb .kd{position:absolute;top:5px;left:5px;font:800 8.5px/1 var(--mono);padding:3px 5px;border-radius:3px;background:rgba(2,6,13,.84);color:var(--accent);text-transform:uppercase}
 .tabs{display:flex;gap:4px}
+.thumb.k-char img,.thumb.k-tex img{object-fit:contain;padding:6px 6px 18px}
+.thumb.k-preview img{object-fit:contain;image-rendering:pixelated}
+.thumb .kd.k-shot{color:var(--sonnet)} .thumb .kd.k-char{color:var(--tabby)} .thumb .kd.k-tex{color:var(--done)}
+
+/* media: audio (waveforms) + video */
+.mt{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-bottom:12px}
+.mt .stat .v{font-size:18px}
+.aud{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;max-height:440px;overflow-y:auto}
+.arow{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.arow .t{display:flex;align-items:center;gap:6px;font:600 11px/1.2 var(--mono);color:var(--ink2)}
+.arow .t b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.arow .t .d{color:var(--ink3);white-space:nowrap}
+.mkd{font:800 8.5px/1 var(--mono);letter-spacing:.1em;padding:3px 4px;border-radius:3px;background:color-mix(in srgb,var(--bg) 80%,transparent);border:1px solid var(--line);color:var(--accent);text-transform:uppercase}
+.mkd.music{color:var(--sonnet)} .mkd.sfx{color:var(--tabby)} .mkd.video{color:var(--opus)}
+.arow canvas{width:100%;height:34px;display:block;background:var(--panel2);border:1px solid var(--line);border-radius:3px;cursor:pointer}
+.arow .nowave{height:34px;display:flex;align-items:center;justify-content:center;font:500 10px var(--mono);color:var(--ink3);background:var(--panel2);border:1px dashed var(--line);border-radius:3px}
+.arow audio{width:100%;height:28px}
+.vgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.vcard{background:var(--bg2);border:1px solid var(--line);border-radius:6px;overflow:hidden;min-width:0}
+.vcard video{width:100%;aspect-ratio:16/9;display:block;background:#02060d}
+.vcard .t{display:flex;gap:6px;align-items:center;padding:6px 8px;font:600 10.5px/1.2 var(--mono);color:var(--ink2)}
+.vcard .t b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 
 .tbl{width:100%;border-collapse:collapse;font:500 11.5px/1.3 var(--mono);table-layout:fixed}
 .tbl td{padding:5px 4px;border-bottom:1px dashed var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -335,6 +419,7 @@ footer{margin-top:20px;color:var(--ink3);font:500 10.5px/1 var(--mono);text-alig
   </header>
 
   <div class="strip" id="stats"></div>
+  <div class="tokstrip" id="tokStrip" aria-label="Token usage KPIs"></div>
   <div class="phases" id="phases"></div>
 
   <!-- TOP PANEL: COLLAPSIBLE PARALLEL GANTT CHART -->
@@ -381,6 +466,35 @@ footer{margin-top:20px;color:var(--ink3);font:500 10.5px/1 var(--mono);text-alig
     </div>
   </div>
 
+  <!-- TOKEN & CONTEXT ANALYTICS PANEL -->
+  <section class="panel mb" id="tokPanel">
+    <div class="hd">
+      <h2>Token &amp; Context Analytics<span class="sub" id="tokSub"></span></h2>
+      <span class="sp"></span>
+      <div class="tabs" id="tokTabs">
+        <button class="btn on" data-t="model">BY MODEL</button>
+        <button class="btn" data-t="task">BY TASK</button>
+        <button class="btn" data-t="phase">BY PHASE</button>
+        <button class="btn" data-t="role">BY ROLE</button>
+        <button class="btn" data-t="totals">TOTALS</button>
+      </div>
+    </div>
+    <div id="tokBody"></div>
+  </section>
+
+  <!-- SONGS: live recordings + offline renders in out/songs -->
+  <section class="panel mb" id="songsPanel">
+    <div class="hd">
+      <h2>Songs<span class="sub">out/songs · agent activity as music</span></h2>
+      <span class="sp"></span>
+      <span class="mono" style="font-size:10px;color:var(--ink3)" id="songsStatus"></span>
+      <span class="mono" style="font-size:10px;color:var(--ink3)" id="songsRecStatus"></span>
+      <button class="btn" id="songsRenderBtn" type="button" title="Render the whole session history to a WAV (bin/song.mjs)">♫ RENDER SESSION SONG</button>
+      <button class="btn" id="songsRecBtn" type="button" title="Record the live Sound Studio output (autosaves every 5 minutes)">● RECORD LIVE</button>
+    </div>
+    <div id="songsList"><div class="empty"><b>No songs yet</b>Render the session or record live audio.</div></div>
+  </section>
+
   <!-- LOWER DETAILS: BUILDS / LOC / CHECKS -->
   <div class="grid g-3 mb">
     <section class="panel"><div class="hd"><h2>Target Matrix</h2><span class="sp"></span><span class="mono" style="color:var(--ink3);font-size:10px" id="mxsum"></span></div><div id="matrix"></div></section>
@@ -397,9 +511,25 @@ footer{margin-top:20px;color:var(--ink3);font:500 10.5px/1 var(--mono);text-alig
         <button class="btn on" data-g="all">ALL</button>
         <button class="btn" data-g="shot">SCREENSHOTS</button>
         <button class="btn" data-g="preview">PREVIEWS</button>
+        <button class="btn" data-g="char">CHARACTERS</button>
+        <button class="btn" data-g="tex">TEXTURES</button>
       </div>
     </div>
     <div id="gallery"></div>
+  </section>
+
+  <!-- MEDIA: audio (WAV waveforms) + video, from out/ and .tracker/media.json roots -->
+  <section class="panel mb" id="mediaPanel">
+    <div class="hd">
+      <h2>Media<span class="sub" id="medsub"></span></h2>
+      <span class="sp"></span>
+      <div class="tabs" id="medTabs">
+        <button class="btn on" data-m="audio">AUDIO</button>
+        <button class="btn" data-m="video">VIDEO</button>
+      </div>
+    </div>
+    <div class="mt" id="mediaTotals"></div>
+    <div id="mediaBody"></div>
   </section>
 
   <!-- FILES & ARTIFACTS -->
@@ -467,13 +597,13 @@ footer{margin-top:20px;color:var(--ink3);font:500 10.5px/1 var(--mono);text-alig
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const SCOL_HEX = { running: '#ff9f1c', done: '#19f0a8', blocked: '#ff9f1c', failed: '#ff3b5c', queued: '#5f84a0' };
-const KNOWN_MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'pro', 'flash', 'flash_lite'];
+const KNOWN_MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'pro', 'flash', 'flash_lite', 'gpt_oss'];
 const MCOL = {
   pro: '#ff9f1c', flash: '#00e5ff', flash_lite: '#19f0a8',
-  opus: '#b967ff', sonnet: '#38bdf8', haiku: '#34d399', fable: '#f472b6',
+  opus: '#b967ff', sonnet: '#38bdf8', haiku: '#34d399', fable: '#f472b6', gpt_oss: '#22d3ee',
 };
 const ROLE_ORDER = ['tooling', 'backend', 'android', 'ios', 'web', 'ui', 'docs', 'qa', 'integration', 'security'];
-let S = null, skew = 0, sortMode = 'role', galMode = 'all', tlZoom = 'all';
+let S = null, skew = 0, sortMode = 'role', galMode = 'all', medMode = 'audio', tlZoom = 'all', tokTab = 'model', tokSortKey = 'total', tokSortDir = -1;
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const now = () => Date.now() + skew;
@@ -497,6 +627,9 @@ function clock(msec) {
 function ago(t) { const v = typeof t === 'number' ? t : ms(t); if (!v) return ''; const d = now() - v; return d < 5000 ? 'now' : dur(d).replace(/ \d+s$/, '') + ' ago'; }
 function hhmm(t) { const d = new Date(typeof t === 'number' ? t : ms(t)); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
 function fmtN(n) { n = n || 0; return n >= 100000 ? (n / 1000).toFixed(0) + 'k' : n >= 10000 ? (n / 1000).toFixed(1) + 'k' : n.toLocaleString(); }
+function fmtTok(n) { n = Number(n) || 0; if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M'; if (n >= 1000) return (n / 1000).toFixed(1) + 'k'; return String(Math.round(n)); }
+function fmtUsd(v) { v = Number(v) || 0; return '$' + (v >= 10 ? v.toFixed(2) : v >= 0.01 ? v.toFixed(2) : v.toFixed(4)); }
+function ctxCls(pct) { return pct > 85 ? 'ctx-crit' : pct >= 60 ? 'ctx-warn' : 'ctx-ok'; }
 function fmtB(b) { if (b == null) return 'bundle'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + ' ' + u[i]; }
 function modelCls(m) { return 'm-' + (KNOWN_MODELS.includes(m) ? m : ''); }
 function t0() {
@@ -575,6 +708,7 @@ function renderHeader() {
   const p = Math.round(S.progress || 0);
   txt($('prog'), p);
   attr($('ringc'), 'stroke-dasharray', (2 * Math.PI * 31 * p / 100).toFixed(1) + ' 999');
+  const ts = S.tokenSummary?.totals || {};
   const defs = [
     ['agents', 'Agents', S.agents.length, 'var(--accent)'],
     ['running', 'Running', S.counts.running, SCOL_HEX.running],
@@ -585,6 +719,7 @@ function renderHeader() {
     ['files', 'Files', fmtN(S.totals.files), 'var(--accent)'],
     ['loc', 'Lines of Code', fmtN(S.totals.loc), 'var(--tabby)'],
   ];
+  renderTokStrip(ts);
   keyed($('stats'), defs, d => d[0], () => { const e = h('div', 'stat'); e.innerHTML = '<div class="l"><i></i><span></span></div><div class="v"></div>'; return e; }, (e, d) => {
     txt(e.querySelector('.l span'), d[1]); e.querySelector('.l i').style.background = d[3]; txt(e.querySelector('.v'), d[2]);
   });
@@ -599,6 +734,37 @@ function renderHeader() {
   const donePh = S.phases.filter(x => x.status === 'done').length;
   txt($('tlActive'), S.counts.running);
   txt($('tlPhases'), donePh + '/' + S.phases.length);
+}
+function sparkline(vals, color) {
+  const max = Math.max(1, ...vals);
+  const pts = vals.map((v, i) => (i / Math.max(1, vals.length - 1) * 100).toFixed(1) + ',' + (21 - v / max * 19).toFixed(1)).join(' ');
+  return '<svg viewBox="0 0 100 22" preserveAspectRatio="none"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';
+}
+function renderTokStrip(ts) {
+  const sum = S.tokenSummary || {};
+  const r = sum.rates || {};
+  const pr = sum.pricing || {};
+  const ser = r.series || [];
+  const unv = ts.priceUnverified ? '<span class="unv" title="Some models have no verified list price; priced as their family\'s newest listed version">⚠ unverified</span>' : '';
+  const ctxCol = ts.maxContextPct > 85 ? 'var(--failed)' : ts.maxContextPct >= 60 ? 'var(--run)' : 'var(--accent)';
+  const tiles = [
+    ['total', '', 'Project Tokens', fmtTok(ts.total), 'in ' + fmtTok(ts.input) + ' · cw ' + fmtTok(ts.cacheWrite) + ' · cr ' + fmtTok(ts.cacheRead) + ' · out ' + fmtTok(ts.output)],
+    ['cost', 'cost', 'Est. Cost', fmtUsd(ts.estCostUsd), (pr.note || 'est., API list price') + ' · ' + (pr.asOf || '') + (pr.overridden ? ' · override' : ''), unv],
+    ['inr', 'rate', 'In / min', fmtTok(r.in1m), '1m · 5m avg ' + fmtTok(r.in5m) + '/min', sparkline(ser.map(x => x.in), 'var(--accent)')],
+    ['outr', 'rate', 'Out / min', fmtTok(r.out1m), '1m · 5m avg ' + fmtTok(r.out5m) + '/min', sparkline(ser.map(x => x.out), 'var(--done)')],
+    ['cache', '', 'Cache Hit', (ts.cacheHitPct ?? 0) + '%', 'cache write ×' + (pr.cacheWriteMult ?? 2) + ' input price'],
+    ['ctx', '', 'Peak Context', fmtTok(ts.contextPeak), (ts.maxContextPct ?? 0) + '% of window · ' + (ts.turns || 0) + ' turns'],
+    ['last', '', 'Last Token Event', r.lastT ? ago(r.lastT) : '—', r.lastT ? hhmm(r.lastT) : 'no token-timeline yet'],
+  ];
+  keyed($('tokStrip'), tiles, d => d[0], () => { const e = h('div', 'tk'); e.innerHTML = '<div class="l"></div><div class="v"></div><div class="s"></div><div class="x"></div>'; return e; }, (e, d) => {
+    cls(e, 'tk ' + d[1]);
+    e.querySelector('.l').innerHTML = esc(d[2]) + (d[0] === 'cost' && d[5] ? ' ' + d[5] : '');
+    txt(e.querySelector('.v'), d[3]);
+    if (d[0] === 'ctx') e.querySelector('.v').style.color = ctxCol;
+    txt(e.querySelector('.s'), d[4]);
+    const x = e.querySelector('.x'); const html = d[0] === 'cost' ? '' : (d[5] || '');
+    if (x._h !== html) { x.innerHTML = html; x._h = html; }
+  });
 }
 function tickHeader() {
   const s = t0();
@@ -711,9 +877,16 @@ function renderTimeline() {
     const last = segs[segs.length - 1];
     if (last) {
       const ex = x(last.e);
-      attr(r.lbl, 'x', ex + 6); attr(r.lbl, 'y', cy + 3.5);
+      attr(r.lbl, 'y', cy + 3.5);
       attr(r.lbl, 'fill', SCOL_HEX[a.state] || '#aaa');
-      txt(r.lbl, a.state === 'done' ? '✓ ' + dur(ms(a.endedAt) - ms(a.startedAt)) : a.state === 'failed' ? '✕ failed' : (a.pct != null ? Math.round(a.pct) + '%' : ''));
+      const tk = a.tokens || {};
+      const tokTxt = tk.total > 0 ? ' · ' + fmtTok(tk.total) + ' tok · ' + fmtUsd(tk.estCostUsd) : '';
+      const lblTxt = (a.state === 'done' ? '✓ ' + dur(ms(a.endedAt) - ms(a.startedAt)) : a.state === 'failed' ? '✕ failed' : (a.pct != null ? Math.round(a.pct) + '%' : '')) + tokTxt;
+      txt(r.lbl, lblTxt);
+      const estW = lblTxt.length * 6.2;
+      const sx = x(segs[0].f);
+      if (ex + 6 + estW > G.W - 2 && sx - 6 - estW > X0) { attr(r.lbl, 'x', sx - 6); attr(r.lbl, 'text-anchor', 'end'); }
+      else { attr(r.lbl, 'x', ex + 6); attr(r.lbl, 'text-anchor', 'start'); }
       attr(r.head, 'cx', ex); attr(r.head, 'cy', cy); attr(r.head, 'fill', SCOL_HEX[a.state]);
       attr(r.head, 'opacity', a.state === 'running' ? 1 : 0);
     } else { txt(r.lbl, ''); attr(r.head, 'opacity', 0); }
@@ -733,6 +906,8 @@ function tlHover(e) {
   let html = '<b>' + esc(a.name) + '</b> ' + (a.model ? '<span class="' + modelCls(a.model) + '">' + esc(a.model) + '</span>' : '') + '<br>';
   html += '<span style="color:' + (SCOL_HEX[a.state] || '#ccc') + '">' + a.state.toUpperCase() + '</span>' + (a.pct != null ? ' · ' + Math.round(a.pct) + '%' : '') + '<br>';
   if (s) html += hhmm(s.f) + ' → ' + (s.to ? hhmm(s.e) : 'now') + ' (' + dur(s.e - s.f) + ')<br>';
+  const tk = a.tokens || {};
+  if (tk.total > 0) html += 'in <b>' + fmtTok(tk.input) + '</b> · out <b>' + fmtTok(tk.output) + '</b> · cache <b>' + fmtTok(tk.cacheRead) + '</b> · <b>' + fmtUsd(tk.estCostUsd) + '</b> · ctx ' + (tk.contextPct || 0) + '%<br>';
   if (a.lastMsg) html += '<span>' + esc(a.lastMsg.slice(0, 150)) + '</span>';
   showTip(html, e);
 }
@@ -764,6 +939,8 @@ function makeCard() {
   const e = h('div', 'card');
   e.innerHTML = '<div class="c-top"><span class="badge"></span><span class="pill"><span class="dot"></span><span class="st"></span></span></div>' +
     '<div class="c-name"></div><div class="c-id"></div><div class="bar"><i></i></div><div class="c-msg"></div>' +
+    '<div class="c-tok"></div>' +
+    '<div class="ctx-wrap"><div class="ctx-lbl"><span>CTX</span><span class="ctx-v"></span></div><div class="ctx-bar"><i></i></div></div>' +
     '<div class="c-foot"><span class="el"></span><span class="lc"></span><span class="ec"></span><span class="pct"></span></div>';
   e.addEventListener('click', () => openAgent(e._key));
   return e;
@@ -777,12 +954,126 @@ function updateCard(e, a) {
   txt(e.querySelector('.c-id'), a.id + (a.phase ? ' · ' + a.phase : ''));
   e.querySelector('.bar>i').style.width = (a.state === 'queued' ? 0 : (a.pct || 0)) + '%';
   txt(e.querySelector('.c-msg'), a.lastMsg || a.desc || '');
+  const tk = a.tokens || {};
+  const cTok = e.querySelector('.c-tok');
+  const ctxPct = Math.min(100, Number(tk.contextPct) || 0);
+  let chipHtml;
+  if (tk.turns > 0 || tk.total > 0) {
+    chipHtml = '<span class="chip"><i>in</i>' + fmtTok(tk.input) + '</span>' +
+      '<span class="chip"><i>out</i>' + fmtTok(tk.output) + '</span>' +
+      '<span class="chip"><i>cache</i>' + fmtTok(tk.cacheRead) + '</span>' +
+      '<span class="chip cost" title="' + esc((tk.priceKey || tk.tier || '') + ' · est., API list price') + '">' + fmtUsd(tk.estCostUsd) + (tk.priceUnverified ? '<span class="unv" title="price unverified">⚠</span>' : '') + '</span>' +
+      '<span class="chip c' + ctxCls(ctxPct) + '"><i>ctx</i>' + ctxPct.toFixed(0) + '%</span>' +
+      (tk.outRate5m > 0 ? '<span class="chip live" title="output tokens/min, 5-minute average"><i>out</i>' + fmtTok(tk.outRate5m) + '/m</span>' : '') +
+      '<span class="chip"><i>turns</i>' + (tk.turns || 0) + '</span>';
+  } else {
+    chipHtml = '<span class="chip none">no token data</span>';
+  }
+  if (cTok._h !== chipHtml) { cTok.innerHTML = chipHtml; cTok._h = chipHtml; cTok.className = 'c-tok chips'; }
+  const ctxWin = fmtTok(tk.contextWindow || 1000000).replace(/\.0([kM])$/, '$1');
+  txt(e.querySelector('.ctx-v'), 'ctx ' + fmtTok(tk.contextPeak || 0) + ' / ' + ctxWin + ' (' + ctxPct.toFixed(1) + '%)');
+  const ctxFill = e.querySelector('.ctx-bar>i');
+  cls(ctxFill, ctxCls(ctxPct));
+  ctxFill.style.width = ctxPct + '%';
   e.querySelector('.lc').innerHTML = '<b>' + fmtN(a.loc) + '</b> loc';
   e.querySelector('.ec').innerHTML = '<b>' + a.eventCount + '</b> ev';
   txt(e.querySelector('.pct'), a.state === 'queued' ? '' : (a.pct == null ? '' : Math.round(a.pct) + '%'));
   tickCard(e);
 }
 function tickCard(e) { const a = e._a; if (!a) return; const d = agentElapsed(a); e.querySelector('.el').innerHTML = d == null ? '<b>—</b>' : '<b>' + dur(d) + '</b>'; }
+
+function renderTokens() {
+  const box = $('tokBody');
+  const sum = S && S.tokenSummary;
+  if (!sum || !sum.totals) return emptyState(box, 'No token telemetry yet', 'Transcripts, .tracker/tokens/*.json and legacy .tracker/tokens.json appear here.');
+  const tot = sum.totals;
+  const lg = sum.legacy;
+  txt($('tokSub'), fmtTok(tot.total) + ' total · ' + tot.turns + ' turns · ' + tot.cacheHitPct + '% cache · ' + fmtUsd(tot.estCostUsd) + ' (' + ((sum.pricing && sum.pricing.note) || 'est., API list price') + ', ' + ((sum.pricing && sum.pricing.asOf) || '') + ')' +
+    (lg && lg.used ? ' · ' + lg.used + ' agents from ' + lg.file + (lg.updatedAt ? ' (' + ago(lg.updatedAt) + ')' : '') : ''));
+  if (tokTab === 'totals') {
+    const cards = [
+      ['Total Tokens', fmtTok(tot.total), 'In ' + fmtTok(tot.input) + ' + Cache ' + fmtTok(tot.cacheRead) + ' + Out ' + fmtTok(tot.output)],
+      ['Input (incl. cache write)', fmtTok(tot.input), 'cache write ' + fmtTok(tot.cacheWrite) + ' · ' + tot.turns + ' model turns'],
+      ['Cache Read', fmtTok(tot.cacheRead), tot.cacheHitPct + '% cache hit rate'],
+      ['Output Tokens', fmtTok(tot.output), tot.total ? ((tot.output / tot.total * 100).toFixed(1) + '% of total') : '0%'],
+      ['Peak Context', fmtTok(tot.contextPeak), tot.maxContextPct + '% max window'],
+      ['Estimated Cost', fmtUsd(tot.estCostUsd), 'Across ' + (sum.byTask || []).length + ' tasks · ' + (sum.byModel || []).length + ' models'],
+    ];
+    box.innerHTML = '<div class="tok-cards">' + cards.map(c => '<div class="tok-card"><div class="l">' + esc(c[0]) + '</div><div class="v">' + esc(c[1]) + '</div><div class="s">' + esc(c[2]) + '</div></div>').join('') + '</div>';
+    return;
+  }
+
+  const rawRows = tokTab === 'model' ? (sum.byModel || []) :
+    tokTab === 'task' ? (sum.byTask || []) :
+    tokTab === 'phase' ? (sum.byPhase || []) :
+    (sum.byRole || []);
+  if (!rawRows.length) return emptyState(box, 'No token data for this view', '');
+
+  const rows = rawRows.slice().sort((a, b) => {
+    const av = a[tokSortKey], bv = b[tokSortKey];
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * tokSortDir;
+    return String(av || '').localeCompare(String(bv || '')) * tokSortDir;
+  });
+
+  const cols = [
+    ['name', tokTab === 'task' ? 'Task / Agent' : tokTab === 'model' ? 'Model' : tokTab === 'phase' ? 'Phase' : 'Role', false],
+    ['actualModel', tokTab === 'task' ? 'Actual Model' : 'Tier / Tasks', false],
+    ['turns', 'Turns', true],
+    ['input', 'Input', true],
+    ['cacheWrite', 'Cache Write', true],
+    ['cacheRead', 'Cache Read', true],
+    ['output', 'Output', true],
+    ['total', 'Total', true],
+    ['cacheHitPct', 'Cache Hit', true],
+    ['contextPct', 'Context Peak', true],
+    ['estCostUsd', 'Est. Cost', true],
+  ];
+  const thead = '<thead><tr>' + cols.map(([k, lbl, isNum]) => {
+    const sortK = k === 'name' ? (tokTab === 'task' ? 'name' : 'key') : (k === 'actualModel' && tokTab !== 'task' ? 'tasks' : k);
+    const active = tokSortKey === sortK;
+    const arrow = active ? (tokSortDir < 0 ? ' ▼' : ' ▲') : '';
+    return '<th class="' + (isNum ? 'num' : '') + (active ? ' on' : '') + '" data-sort="' + sortK + '">' + esc(lbl) + arrow + '</th>';
+  }).join('') + '</tr></thead>';
+
+  const tbody = '<tbody>' + rows.map(r => {
+    const label = tokTab === 'task' ? r.name : r.key;
+    const sub = tokTab === 'task' ? (r.id + (r.phase ? ' · ' + r.phase : '')) : (r.tasks + ' tasks');
+    const modTxt = tokTab === 'task'
+      ? '<span class="badge ' + modelCls(r.tier || r.model) + '">' + esc(r.actualModel || r.model || '?') + '</span>'
+      : '<span class="badge ' + modelCls(r.tier) + '">' + esc(r.tier || '—') + '</span>';
+    const pct = Math.min(100, Number(r.contextPct) || 0);
+    const ctxWin = fmtTok(r.contextWindow || 1000000).replace(/\.0([kM])$/, '$1');
+    const trAttr = tokTab === 'task' && r.id !== 'coordinator' ? ' data-agent-row="' + esc(r.id) + '" style="cursor:pointer"' : '';
+    return '<tr' + trAttr + '>' +
+      '<td><span class="tok-name">' + esc(label) + '</span><span class="tok-sub">' + esc(sub) + '</span></td>' +
+      '<td>' + modTxt + '</td>' +
+      '<td class="num">' + (r.turns || 0) + '</td>' +
+      '<td class="num">' + fmtTok(r.input) + '</td>' +
+      '<td class="num">' + fmtTok(r.cacheWrite) + '</td>' +
+      '<td class="num">' + fmtTok(r.cacheRead) + '</td>' +
+      '<td class="num">' + fmtTok(r.output) + '</td>' +
+      '<td class="num"><b>' + fmtTok(r.total) + '</b></td>' +
+      '<td class="num">' + (r.cacheHitPct || 0).toFixed(1) + '%</td>' +
+      '<td class="num"><div class="tok-ctx"><span>' + fmtTok(r.contextPeak) + '/' + ctxWin + ' (' + pct.toFixed(1) + '%)</span><span class="tok-mbar"><i class="' + ctxCls(pct) + '" style="width:' + pct + '%"></i></span></div></td>' +
+      '<td class="num">' + fmtUsd(r.estCostUsd) + (r.priceUnverified ? '<span class="unv" title="price unverified">⚠</span>' : '') + '</td>' +
+    '</tr>';
+  }).join('') + '</tbody>';
+
+  const tfoot = '<tfoot><tr>' +
+    '<td>TOTALS</td><td>' + rows.length + ' groups</td>' +
+    '<td class="num">' + tot.turns + '</td>' +
+    '<td class="num">' + fmtTok(tot.input) + '</td>' +
+    '<td class="num">' + fmtTok(tot.cacheWrite) + '</td>' +
+    '<td class="num">' + fmtTok(tot.cacheRead) + '</td>' +
+    '<td class="num">' + fmtTok(tot.output) + '</td>' +
+    '<td class="num">' + fmtTok(tot.total) + '</td>' +
+    '<td class="num">' + (tot.cacheHitPct || 0).toFixed(1) + '%</td>' +
+    '<td class="num">' + fmtTok(tot.contextPeak) + ' (' + (tot.maxContextPct || 0).toFixed(1) + '%)</td>' +
+    '<td class="num">' + fmtUsd(tot.estCostUsd) + '</td>' +
+  '</tr></tfoot>';
+
+  box.innerHTML = '<div class="tok-wrap"><table class="tok-tbl">' + thead + tbody + tfoot + '</table></div>';
+}
 
 function renderModels() {
   const used = new Set(S.agents.map(a => a.model).filter(Boolean));
@@ -805,6 +1096,27 @@ function renderModels() {
     const r = e.querySelector('.run'); r.style.left = (c.done / max * 100) + '%'; r.style.width = (c.run / max * 100) + '%';
     txt(e.querySelector('.c'), c.done + '/' + c.n + ' done');
   });
+  renderModelTokens();
+}
+function renderModelTokens() {
+  let box = $('modelTok');
+  if (!box) { box = h('div', 'mtok'); box.id = 'modelTok'; $('models').parentNode.appendChild(box); }
+  const sum = S.tokenSummary || {};
+  const rows = (sum.byModel || []).filter(r => r.total > 0);
+  const tot = sum.totals || {};
+  const pr = sum.pricing || {};
+  if (!rows.length) { const v = '<div class="price-note">No per-model token data yet.</div>'; if (box._h !== v) { box.innerHTML = v; box._h = v; } return; }
+  const maxCost = Math.max(1e-9, ...rows.map(r => r.estCostUsd));
+  const html = rows.map(r => {
+    const col = MCOL[r.tier] || 'var(--accent)';
+    const parts = [[r.input - (r.cacheWrite || 0), 'var(--accent)'], [r.cacheWrite || 0, 'var(--note)'], [r.cacheRead, 'color-mix(in srgb,var(--ink3) 60%,transparent)'], [r.output, 'var(--done)']];
+    const tt = Math.max(1, r.total);
+    return '<div class="mtok-row"><span class="n" style="color:' + col + '">' + esc(r.key) + (r.priceUnverified ? '<span class="unv" title="price unverified">⚠</span>' : '') + '</span><span class="c">' + fmtUsd(r.estCostUsd) + '</span>' +
+      '<span class="b" title="uncached in / cache write / cache read / out">' + parts.map(p => '<i style="width:' + (p[0] / tt * 100).toFixed(2) + '%;background:' + p[1] + '"></i>').join('') + '</span>' +
+      '<span class="s">' + fmtTok(r.total) + ' tok · ' + r.tasks + ' agents · ' + (r.cacheHitPct || 0) + '% cache · ' + (r.estCostUsd / Math.max(1e-9, tot.estCostUsd) * 100).toFixed(0) + '% of cost' + (r.priceKey ? ' · ' + esc(r.priceKey) : '') + '</span></div>';
+  }).join('') + '<div class="price-note">Est. cost: ' + esc(pr.note || 'est., API list price') + ' as of ' + esc(pr.asOf || '') + ' · cache writes at ×' + (pr.cacheWriteMult ?? 2) + ' input · bar: <span style="color:var(--accent)">in</span> / <span style="color:var(--note)">cache write</span> / cache read / <span style="color:var(--done)">out</span></div>';
+  if (box._h !== html) { box.innerHTML = html; box._h = html; }
+  void maxCost;
 }
 
 function renderFeed() {
@@ -901,22 +1213,110 @@ function renderLoc() {
 function niceStep(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
 function timeStep(msec) { const s = [10, 30, 60, 120, 300, 600, 900, 1800, 3600].map(x => x * 1000); for (const v of s) if (v >= msec) return v; return 3600000; }
 
-let galList = [];
+let galList = [], galAll = false;
 function renderGallery() {
   const box = $('gallery'), all = S.gallery || [];
-  galList = all.filter(g => galMode === 'all' || g.kind === galMode);
-  txt($('galsub'), all.length ? all.length + ' captures' : '');
-  if (!galList.length) return emptyState(box, 'No screenshots yet', 'Automated screenshots (out/shots/) and previews (out/previews/) appear here.');
-  if (!box._grid) { box.innerHTML = ''; box._empty = null; box._grid = h('div', 'gal'); box.appendChild(box._grid); }
+  const filt = all.filter(g => galMode === 'all' || g.kind === galMode);
+  galList = filt.slice(0, galAll ? filt.length : 24);
+  const kc = k => all.filter(g => g.kind === k).length;
+  txt($('galsub'), all.length ? all.length + ' images · ' + ['shot', 'preview', 'char', 'tex'].filter(kc).map(k => kc(k) + ' ' + (GAL_LABEL[k] || k)).join(' · ') : '');
+  if (!galList.length) return emptyState(box, 'No images yet', 'Screenshots (out/shots/), previews (out/previews/) and .tracker/media.json dirs (shots, chars, textures) appear here.');
+  if (!box._grid || box._empty) { box.innerHTML = ''; box._empty = null; box._grid = h('div', 'gal'); box._k = new Map(); box.appendChild(box._grid); }
   keyed(box._grid, galList, g => g.path, () => { const e = h('div', 'thumb'); e.innerHTML = '<img loading="lazy" alt=""><span class="kd"></span><span class="cap"></span>'; return e; }, (e, g) => {
     const src = '/files/' + g.path.split('/').map(encodeURIComponent).join('/') + '?v=' + Math.round(g.mtime);
     const img = e.querySelector('img'); if (img.getAttribute('src') !== src) img.setAttribute('src', src);
-    txt(e.querySelector('.kd'), g.kind);
-    txt(e.querySelector('.cap'), g.name);
+    cls(e, 'thumb k-' + g.kind);
+    const kd = e.querySelector('.kd'); cls(kd, 'kd k-' + g.kind); txt(kd, GAL_LABEL[g.kind] || g.kind);
+    txt(e.querySelector('.cap'), g.name); e.title = g.path;
     e.onclick = () => openLb(galList.findIndex(x => x.path === g.path));
   });
+  if (!box._more) { box._more = h('button', 'btn'); box._more.style.marginTop = '10px'; box._more.onclick = () => { galAll = !galAll; renderGallery(); }; }
+  if (filt.length > 24) { txt(box._more, galAll ? 'SHOW LATEST 24' : 'SHOW ALL ' + filt.length); if (box._more.parentNode !== box) box.appendChild(box._more); }
+  else if (box._more.parentNode) box._more.remove();
 }
 function openLb(i) { if (i < 0 || !galList[i]) return; const g = galList[i]; $('lbImg').src = '/files/' + g.path.split('/').map(encodeURIComponent).join('/') + '?v=' + Math.round(g.mtime); txt($('lbCap'), g.path + ' · ' + fmtB(g.size) + ' (Esc to close)'); $('lbOv').classList.add('on'); }
+
+const GAL_LABEL = { shot: 'shot', preview: 'preview', char: 'char', tex: 'texture' };
+// ---------- Media: audio with WAV waveform previews + video ----------
+const fileUrl = (p, mt) => '/files/' + p.split('/').map(encodeURIComponent).join('/') + (mt ? '?v=' + Math.round(mt) : '');
+const peakMem = new Map(); let curMedia = null;
+function cssVar(n, d) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d; }
+function drawPeaks(cv, peaks, frac) {
+  const W = cv.clientWidth || 280, H = cv.clientHeight || 34, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const played = cssVar('--tabby', '#ff9f1c'), rest = cssVar('--accent', '#00e5ff');
+  const n = peaks.length, bw = W / n, mid = H / 2;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(1, peaks[i] * (H - 4));
+    c.fillStyle = i / n < frac ? played : rest; c.globalAlpha = i / n < frac ? 1 : 0.72;
+    c.fillRect(Math.floor(i * bw), mid - a / 2, Math.max(1, Math.ceil(bw) - 1), a);
+  }
+  c.globalAlpha = 1;
+}
+function fmtDur(d) { return d >= 60 ? Math.floor(d / 60) + ':' + String(Math.round(d % 60)).padStart(2, '0') : d.toFixed(d < 10 ? 2 : 1) + 's'; }
+function exclusivePlay(el) { el.addEventListener('play', () => { if (curMedia && curMedia !== el) curMedia.pause(); curMedia = el; }); }
+function renderMedia() {
+  const m = S.media || { audio: [], videos: [], counts: {} }, c = m.counts || {};
+  const defs = [['images', 'Images', c.images || 0, 'var(--accent)'], ['music', 'Music', c.music || 0, 'var(--sonnet)'], ['sfx', 'SFX', c.sfx || 0, 'var(--tabby)'],
+    ['audio', 'Audio total', c.audio || 0, 'var(--done)'], ['videos', 'Videos', c.videos || 0, 'var(--opus)']];
+  keyed($('mediaTotals'), defs, d => d[0], () => { const e = h('div', 'stat'); e.innerHTML = '<div class="l"><i></i><span></span></div><div class="v"></div>'; return e; }, (e, d) => {
+    txt(e.querySelector('.l span'), d[1]); e.querySelector('.l i').style.background = d[3]; txt(e.querySelector('.v'), fmtN(d[2]));
+  });
+  txt($('medsub'), (c.audio || 0) + ' sounds · ' + (c.videos || 0) + ' videos' + (m.dirs && m.dirs.length ? ' · media.json: ' + m.dirs.join(', ') : ''));
+  const box = $('mediaBody');
+  if (medMode === 'video') {
+    const vs = m.videos || [];
+    if (!vs.length) return emptyState(box, 'No videos yet', 'MP4/WebM files in out/videos/ or .tracker/media.json "videos" dirs appear here.');
+    if (!box._vg || box._empty || box._mode !== 'video') { box.innerHTML = ''; box._empty = null; box._k = new Map(); box._ag = null; box._vg = h('div', 'vgal'); box.appendChild(box._vg); box._mode = 'video'; }
+    keyed(box._vg, vs, v => v.path, () => {
+      const e = h('div', 'vcard'); e.innerHTML = '<video controls preload="metadata" playsinline></video><div class="t"><span class="mkd video">video</span><b></b><span class="d"></span></div>';
+      exclusivePlay(e.querySelector('video')); return e;
+    }, (e, v) => {
+      const url = fileUrl(v.path, v.mtime), vid = e.querySelector('video');
+      if (vid.getAttribute('src') !== url) vid.setAttribute('src', url);
+      txt(e.querySelector('b'), v.name); e.querySelector('b').title = v.path; txt(e.querySelector('.d'), fmtB(v.size));
+    });
+    return;
+  }
+  const au = m.audio || [];
+  if (!au.length) return emptyState(box, 'No audio yet', 'WAV/MP3/OGG in out/music/, out/sfx/ or .tracker/media.json "audio" dirs appear here; WAVs get waveform previews.');
+  if (!box._ag || box._empty || box._mode !== 'audio') { box.innerHTML = ''; box._empty = null; box._k = new Map(); box._vg = null; box._ag = h('div', 'aud'); box.appendChild(box._ag); box._mode = 'audio'; }
+  keyed(box._ag, au, a => a.path, () => {
+    const e = h('div', 'arow'); e.innerHTML = '<div class="t"><span class="mkd"></span><b></b><span class="d"></span></div><canvas></canvas><audio controls preload="none"></audio>'; return e;
+  }, (e, a) => {
+    const kd = e.querySelector('.mkd'); cls(kd, 'mkd ' + a.kind); txt(kd, a.kind);
+    const b = e.querySelector('b'); txt(b, a.name.replace(/\.(wav|mp3|ogg|oga|flac|m4a)$/i, '')); b.title = a.path;
+    txt(e.querySelector('.d'), (a.duration ? fmtDur(a.duration) + ' · ' : '') + fmtB(a.size));
+    const url = fileUrl(a.path, a.mtime), el = e.querySelector('audio');
+    if (el.getAttribute('src') !== url) el.setAttribute('src', url);
+    let cv = e.querySelector('canvas');
+    if (!a.waveform) { if (cv) { const nw = h('div', 'nowave', 'no waveform preview (' + (a.name.split('.').pop() || '').toUpperCase() + ')'); cv.replaceWith(nw); } }
+    else if (cv) {
+      const key = a.path + '@' + Math.round(a.mtime);
+      if (cv._key !== key) {
+        cv._key = key; cv._peaks = peakMem.get(key) || null;
+        if (cv._peaks) drawPeaks(cv, cv._peaks, 0);
+        else fetch('/api/wav-peaks?n=120&f=' + encodeURIComponent(a.path)).then(r => (r.ok ? r.json() : null)).then(j => {
+          if (j && j.peaks && cv._key === key) { peakMem.set(key, j.peaks); cv._peaks = j.peaks; drawPeaks(cv, j.peaks, 0); }
+        }).catch(() => {});
+      } else if (cv._peaks && cv.width !== Math.round((cv.clientWidth || 280) * Math.min(2, window.devicePixelRatio || 1))) drawPeaks(cv, cv._peaks, el.duration ? el.currentTime / el.duration : 0);
+    }
+    if (!el._bound) {
+      el._bound = true; exclusivePlay(el);
+      const cvs = () => e.querySelector('canvas');
+      el.addEventListener('timeupdate', () => { const c = cvs(); if (c && c._peaks && el.duration) drawPeaks(c, c._peaks, el.currentTime / el.duration); });
+      el.addEventListener('ended', () => { const c = cvs(); if (c && c._peaks) drawPeaks(c, c._peaks, 0); });
+      e.addEventListener('click', ev => {
+        const c = ev.target.closest('canvas'); if (!c) return;
+        const r = c.getBoundingClientRect(), f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        const seek = () => { if (el.duration) el.currentTime = el.duration * f; };
+        if (el.duration) seek(); else el.addEventListener('loadedmetadata', seek, { once: true });
+        el.play().catch(() => {});
+      });
+    }
+  });
+}
 
 function renderTables() {
   const rb = $('recent'), rec = S.recent || [];
@@ -946,7 +1346,9 @@ async function openAgent(id) {
   const a = S && S.agents.find(x => x.id === id); if (!a) return;
   $('amTop').innerHTML = '<span class="badge ' + modelCls(a.model) + '">' + esc(a.model) + '</span>';
   txt($('amName'), a.name);
-  $('amMeta').innerHTML = '<span>id <b>' + esc(a.id) + '</b></span><span>role <b>' + esc(a.role) + '</b></span><span>loc <b>' + fmtN(a.loc) + '</b></span>';
+  const tk = a.tokens || {};
+  $('amMeta').innerHTML = '<span>id <b>' + esc(a.id) + '</b></span><span>role <b>' + esc(a.role) + '</b></span><span>loc <b>' + fmtN(a.loc) + '</b></span>' +
+    (tk.total ? '<span>tokens <b>' + fmtTok(tk.total) + '</b> (' + tk.turns + 't)</span><span>ctx <b>' + fmtTok(tk.contextPeak) + '</b> (' + tk.contextPct + '%)</span><span>cost <b>' + fmtUsd(tk.estCostUsd) + '</b></span>' : '');
   try {
     const r = await fetch('/api/agent/' + encodeURIComponent(id), { cache: 'no-store' });
     const j = await r.json();
@@ -1039,11 +1441,25 @@ refreshRecBadge();
 
 function tabs(id, attrName, cb) { $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb(b.getAttribute(attrName)); }); }
 tabs('sortTabs', 'data-s', v => { sortMode = v; S && renderSwarm(); });
+tabs('tokTabs', 'data-t', v => { tokTab = v; S && renderTokens(); });
+$('tokBody').addEventListener('click', e => {
+  const th = e.target.closest('th[data-sort]');
+  if (th) {
+    const k = th.getAttribute('data-sort');
+    if (tokSortKey === k) tokSortDir = -tokSortDir;
+    else { tokSortKey = k; tokSortDir = (k === 'name' || k === 'key' || k === 'actualModel') ? 1 : -1; }
+    S && renderTokens();
+    return;
+  }
+  const tr = e.target.closest('tr[data-agent-row]');
+  if (tr) openAgent(tr.getAttribute('data-agent-row'));
+});
 tabs('galTabs', 'data-g', v => { galMode = v; S && renderGallery(); });
+tabs('medTabs', 'data-m', v => { medMode = v; S && renderMedia(); });
 tabs('tlzoom', 'data-z', v => { tlZoom = v; S && renderTimeline(); });
 
 function renderAll() {
-  for (const f of [renderHeader, renderTimeline, renderSwarm, renderModels, renderFeed, renderChecks, renderLoc, renderGallery, renderTables]) {
+  for (const f of [renderHeader, renderTimeline, renderSwarm, renderTokens, renderModels, renderFeed, renderChecks, renderLoc, renderGallery, renderMedia, renderTables]) {
     try { f(); } catch (e) { console.error(f.name, e); }
   }
   tick();
@@ -1090,5 +1506,7 @@ if (/[?&]poll\b/.test(location.search)) startPoll(); else startSSE();
 })();
 </script>
 <script type="module" src="/sound-studio.js"></script>
+<script type="module" src="/handbook.js"></script>
+<script type="module" src="/session-tree-panel.js"></script>
 </body>
 </html>

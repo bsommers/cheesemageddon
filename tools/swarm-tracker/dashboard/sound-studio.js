@@ -1,169 +1,9 @@
 // Generative Agent Sonification & Ambient Sound Studio (pure Web Audio API, zero deps)
-'use strict';
+// Live melody comes from composer.mjs over a sliding window (schedule-ahead on the Web Audio clock):
+// output-token rate -> melody density/register, input rate -> bass/pad, cache-read ratio -> brightness.
 
-const ROOT_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-const SCALES = {
-  // Western
-  major: { name: 'Major (Ionian)', group: 'Western', intervals: [0, 2, 4, 5, 7, 9, 11] },
-  minor: { name: 'Natural Minor (Aeolian)', group: 'Western', intervals: [0, 2, 3, 5, 7, 8, 10] },
-  dorian: { name: 'Dorian', group: 'Western', intervals: [0, 2, 3, 5, 7, 9, 10] },
-  lydian: { name: 'Lydian', group: 'Western', intervals: [0, 2, 4, 6, 7, 9, 11] },
-  mixolydian: { name: 'Mixolydian', group: 'Western', intervals: [0, 2, 4, 5, 7, 9, 10] },
-  harmonic_minor: { name: 'Harmonic Minor', group: 'Western', intervals: [0, 2, 3, 5, 7, 8, 11] },
-  pentatonic_major: { name: 'Pentatonic Major', group: 'Western', intervals: [0, 2, 4, 7, 9] },
-  pentatonic_minor: { name: 'Pentatonic Minor', group: 'Western', intervals: [0, 3, 5, 7, 10] },
-
-  // East Asian
-  hirajoshi: { name: 'Hirajoshi (Japan)', group: 'East Asian', intervals: [0, 2, 3, 7, 8] },
-  in_sen: { name: 'In Sen (Japan)', group: 'East Asian', intervals: [0, 1, 5, 7, 10] },
-  yo: { name: 'Yo Scale (Japan)', group: 'East Asian', intervals: [0, 2, 5, 7, 9] },
-  gong: { name: 'Gong Pentatonic (China)', group: 'East Asian', intervals: [0, 2, 4, 7, 9] },
-  pelog: { name: 'Pelog (Indonesia)', group: 'East Asian', intervals: [0, 1, 3, 7, 8] },
-
-  // Middle Eastern (supports microtonal float semitones)
-  hijaz: { name: 'Hijaz', group: 'Middle Eastern', intervals: [0, 1, 4, 5, 7, 8, 11] },
-  maqam_bayati: { name: 'Maqam Bayati (Microtonal)', group: 'Middle Eastern', intervals: [0, 1.5, 3, 5, 7, 8.5, 10] },
-  maqam_rast: { name: 'Maqam Rast (Microtonal)', group: 'Middle Eastern', intervals: [0, 2, 3.5, 5, 7, 9, 10.5] },
-  double_harmonic: { name: 'Double Harmonic (Byzantine)', group: 'Middle Eastern', intervals: [0, 1, 4, 5, 7, 8, 11] },
-
-  // Rich / Exotic / Eastern European
-  hungarian_minor: { name: 'Hungarian Minor', group: 'Rich & Exotic', intervals: [0, 2, 3, 6, 7, 8, 11] },
-  enigmatic: { name: 'Enigmatic', group: 'Rich & Exotic', intervals: [0, 1, 4, 6, 8, 10, 11] },
-  prometheus: { name: 'Prometheus (Scriabin)', group: 'Rich & Exotic', intervals: [0, 2, 4, 6, 9, 10] },
-  whole_tone: { name: 'Whole Tone', group: 'Rich & Exotic', intervals: [0, 2, 4, 6, 8, 10] },
-  octatonic: { name: 'Octatonic (Half-Whole Dim)', group: 'Rich & Exotic', intervals: [0, 2, 3, 5, 6, 8, 9, 11] },
-};
-
-const EPISODES = {
-  magnetosphere: {
-    id: 'magnetosphere',
-    name: 'Earth Magnetosphere / VLF Chorus',
-    badge: '1970s VLF',
-    desc: 'Descending whistler sweeps, dawn chorus chirps, 7.83 Hz Schumann pulse & cosmic hiss.',
-    scale: 'prometheus',
-    root: 'D',
-    octave: 4,
-    tempo: 72,
-    mix: { melody: 0.25, bubbles: 0.12, magnetosphere: 0.85, drone: 0.58 },
-    reactivity: 0.78,
-  },
-  glass_minimal: {
-    id: 'glass_minimal',
-    name: '1970s Minimalist Glass Arpeggios',
-    badge: '3+3+2 / 4+3',
-    desc: 'Additive rhythmic cells per active agent tier: pro/opus bass, flash/sonnet mid, flash_lite/haiku shimmer.',
-    scale: 'lydian',
-    root: 'C',
-    octave: 4,
-    tempo: 116,
-    mix: { melody: 0.86, bubbles: 0.08, magnetosphere: 0.14, drone: 0.45 },
-    reactivity: 0.82,
-  },
-  asmr_bubbles: {
-    id: 'asmr_bubbles',
-    name: 'ASMR Water & Bubbles',
-    badge: 'HYDRO BED',
-    desc: 'LFO-filtered brown/pink water bed with stereo-panned bubble & gurgle drops.',
-    scale: 'pentatonic_major',
-    root: 'G',
-    octave: 4,
-    tempo: 68,
-    mix: { melody: 0.22, bubbles: 0.90, magnetosphere: 0.06, drone: 0.32 },
-    reactivity: 0.72,
-  },
-  tron_1977: {
-    id: 'tron_1977',
-    name: 'Tron 1977 Analog Synth Grid',
-    badge: 'ANALOG ARP',
-    desc: 'Warm detuned saw/triangle arpeggiator through resonant lowpass + sub-bass fifth drone.',
-    scale: 'dorian',
-    root: 'A',
-    octave: 3,
-    tempo: 108,
-    mix: { melody: 0.82, bubbles: 0.06, magnetosphere: 0.22, drone: 0.68 },
-    reactivity: 0.80,
-  },
-  zen_garden: {
-    id: 'zen_garden',
-    name: 'East Asian Zen & Rain',
-    badge: 'KOTO / RAIN',
-    desc: 'Hirajoshi / In Sen plucked koto & kalimba partials over soft filtered rain hiss.',
-    scale: 'hirajoshi',
-    root: 'E',
-    octave: 4,
-    tempo: 64,
-    mix: { melody: 0.76, bubbles: 0.42, magnetosphere: 0.08, drone: 0.42 },
-    reactivity: 0.65,
-  },
-  desert_oud: {
-    id: 'desert_oud',
-    name: 'Middle Eastern Oud & Drone',
-    badge: 'MAQAMAT',
-    desc: 'Hijaz / Bayati microtonal plucked resonant strings over a warm root + fifth drone.',
-    scale: 'maqam_bayati',
-    root: 'D',
-    octave: 3,
-    tempo: 78,
-    mix: { melody: 0.80, bubbles: 0.10, magnetosphere: 0.12, drone: 0.72 },
-    reactivity: 0.75,
-  },
-};
-
-const BUILTIN_PRESETS = [
-  ...Object.values(EPISODES).map(ep => ({
-    name: `Episode · ${ep.name}`,
-    builtin: true,
-    config: {
-      episode: ep.id,
-      scale: ep.scale,
-      root: ep.root,
-      octave: ep.octave,
-      tempo: ep.tempo,
-      reactivity: ep.reactivity,
-      mix: { ...ep.mix },
-    },
-  })),
-  {
-    name: 'Schumann Deep Space',
-    builtin: true,
-    config: {
-      episode: 'magnetosphere',
-      scale: 'whole_tone',
-      root: 'F#',
-      octave: 3,
-      tempo: 56,
-      reactivity: 0.85,
-      mix: { melody: 0.18, bubbles: 0.05, magnetosphere: 0.95, drone: 0.74 },
-    },
-  },
-  {
-    name: 'Maqam Rast Twilight',
-    builtin: true,
-    config: {
-      episode: 'desert_oud',
-      scale: 'maqam_rast',
-      root: 'C',
-      octave: 4,
-      tempo: 82,
-      reactivity: 0.7,
-      mix: { melody: 0.78, bubbles: 0.15, magnetosphere: 0.14, drone: 0.65 },
-    },
-  },
-  {
-    name: 'In Sen Rain Meditation',
-    builtin: true,
-    config: {
-      episode: 'zen_garden',
-      scale: 'in_sen',
-      root: 'A',
-      octave: 4,
-      tempo: 60,
-      reactivity: 0.6,
-      mix: { melody: 0.68, bubbles: 0.56, magnetosphere: 0.05, drone: 0.48 },
-    },
-  },
-];
+// Scales, episodes and built-in presets live in composer.mjs (shared with bin/song.mjs).
+import { ROOT_NOTES, SCALES, EPISODES, BUILTIN_PRESETS, compose, normalizeTimeline, midiToHz, hashStr } from './composer.mjs';
 
 const LS_CFG_KEY = 'gantt_sound_studio_cfg_v1';
 const LS_PRESETS_KEY = 'gantt_sound_presets_v1';
@@ -233,6 +73,9 @@ class SoundStudioEngine {
     this.listeners = new Set();
     this.domBound = false;
     this.lastEventToneAt = 0;
+    this.tokenRecs = [];
+    this.schedUntil = 0;
+    this.rec = null;
   }
 
   onChange(fn) {
@@ -680,47 +523,131 @@ class SoundStudioEngine {
 
   // ---- Generative Sequencer Loops ----
 
+  // ---- Composer-driven live melody (sliding window, schedule-ahead) ----
+
+  serverNow() {
+    const skew = this.state?.serverTime ? (Date.parse(this.state.serverTime) - (this.stateRecvAt || Date.now())) : 0;
+    return Date.now() + (Number.isFinite(skew) ? skew : 0);
+  }
+
+  composerTimeline() {
+    const s = this.state || {};
+    const key = (s.hash || '') + '|' + this.tokenRecs.length + '|' + (this.tokenRecs[this.tokenRecs.length - 1]?.t || '');
+    if (this._tlKey === key && this._tl) return this._tl;
+    const phases = [];
+    for (const p of s.phases || []) {
+      if (p.startedAt) phases.push({ t: p.startedAt, id: p.id, status: 'active' });
+      if (p.endedAt) phases.push({ t: p.endedAt, id: p.id, status: 'done' });
+    }
+    const agents = (s.agents || []).map(a => ({ id: a.id, model: a.tokens?.actualModel || a.model, role: a.role }));
+    this._tl = normalizeTimeline({ agents, events: s.feed || [], checks: s.checks || [], phases, tokens: this.tokenRecs });
+    this._tlKey = key;
+    return this._tl;
+  }
+
+  async fetchTokenTimeline() {
+    const now = Date.now();
+    if (this.tokFetchBusy || now - (this.tokFetchAt || 0) < 4000) return;
+    this.tokFetchBusy = true; this.tokFetchAt = now;
+    try {
+      const since = new Date(this.serverNow() - 6 * 60000).toISOString();
+      const r = await fetch('/api/token-timeline?since=' + encodeURIComponent(since) + '&limit=5000', { cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); this.tokenRecs = Array.isArray(d.records) ? d.records : []; }
+    } catch { /* offline */ }
+    finally { this.tokFetchBusy = false; }
+  }
+
   stepMelody() {
     if (!this.enabled) return;
-    const running = this.runningCount();
-    const bpm = this.effectiveBpm();
-    const stepMs = Math.round((60 / bpm / 2) * 1000); // 8th-note grid
+    try { this.scheduleComposerWindow(); } catch (e) { console.warn('composer', e); }
+    this.arpTimer = setTimeout(() => this.stepMelody(), 250);
+  }
 
-    if (this.cfg.mix.melody > 0.02) {
-      const byModel = this.activeAgentsByModel();
-      const sc = SCALES[this.cfg.scale] || SCALES.lydian;
-      const len = sc.intervals.length;
-
-      // Additive minimalist cell pattern: 3+3+2 or 4+3
-      const cell = this.cfg.episode === 'glass_minimal'
-        ? (this.arpStep % 16 < 8 ? [0, 2, 4, 0, 2, 4, 1, 3] : [0, 1, 3, 4, 0, 2, 3])
-        : [0, 2, 4, 5, 4, 2, 1, 3];
-
-      const deg = cell[this.cellCursor % cell.length];
-      this.cellCursor++;
-
-      const anyRunning = running > 0;
-      if (anyRunning || this.arpStep % 4 === 0) {
-        // Pro voice -> Bass / baritone root/fifth/deg
-        if (byModel.pro.length > 0 || (this.cfg.episode === 'glass_minimal' && this.arpStep % 2 === 0)) {
-          const proDeg = this.arpStep % 4 === 0 ? 0 : (deg % 3);
-          this.playScaleTone(scaleNoteFreq(this.cfg, proDeg, -1), 0, 0.48, { amp: 0.13, pan: -0.25, wave: 'triangle' });
-        }
-        // Flash voice -> Mid arpeggio
-        if (byModel.flash.length > 0 || anyRunning || this.arpStep % 4 === 0) {
-          const flashDeg = (deg + (this.arpStep % len)) % (len * 2);
-          this.playScaleTone(scaleNoteFreq(this.cfg, flashDeg, 0), 0.02, 0.34, { amp: 0.11, pan: 0.15 });
-        }
-        // Flash-Lite voice -> High crystalline shimmer
-        if (byModel.flash_lite.length > 0) {
-          const liteDeg = (deg + 2) % len;
-          this.playScaleTone(scaleNoteFreq(this.cfg, liteDeg, 1), 0.04, 0.24, { amp: 0.075, pan: 0.45, wave: 'sine' });
-        }
-      }
-      this.arpStep++;
+  scheduleComposerWindow() {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.state) return;
+    this.fetchTokenTimeline();
+    const LAG = 3500, AHEAD = 1200;
+    const nowReal = this.serverNow();
+    const target = nowReal - LAG + AHEAD;
+    if (!this.schedUntil || this.schedUntil < nowReal - LAG - 3000 || this.schedUntil > target + 5000) this.schedUntil = nowReal - LAG;
+    if (target <= this.schedUntil + 50) return;
+    const origin = this.composerOrigin || (this.composerOrigin = Date.parse(this.state.startedAt || '') || nowReal);
+    const cfg = { ...this.cfg, tempo: this.effectiveBpm() };
+    const notes = compose(this.composerTimeline(), cfg, { from: this.schedUntil, to: target, origin, speed: 1000, seed: this.composerSeed ?? (this.composerSeed = hashStr(this.state.project || 'gantt')), textures: false });
+    this.schedUntil = target;
+    const base = this.ctx.currentTime;
+    let n = 0;
+    for (const note of notes) {
+      const real = origin + note.t * 1000;
+      const when = base + (real + LAG - nowReal) / 1000;
+      if (when < base - 0.05) continue;
+      if (++n > 64) break; // guard against bursts
+      this.playComposerNote(note, Math.max(base + 0.005, when));
+      this.liveNoteCount = (this.liveNoteCount || 0) + 1;
     }
+  }
 
-    this.arpTimer = setTimeout(() => this.stepMelody(), stepMs);
+  /** Play one composer note event at audio time `when`. Timbre by voice, routed by channel. */
+  playComposerNote(n, when) {
+    if (!this.nodes) return;
+    const ctx = this.ctx, N = this.nodes;
+    const ch = n.ch === 'drone' ? N.chDrone : n.ch === 'bubbles' ? N.chBubbles : n.ch === 'magnetosphere' ? N.chMag : N.chMelody;
+    const freq = midiToHz(n.midi);
+    const dur = Math.max(0.03, n.dur);
+    const v = n.voice;
+    const amp = clamp((n.vel ?? 0.5) * ({ pad: 0.05, drone: 0.05, bass: 0.16, thud: 0.3, tick: 0.08, buzz: 0.07, chime: 0.09, 'fm-brass': 0.09, saw: 0.08, square: 0.06 }[v] ?? 0.12), 0.0005, 0.4);
+    const g = ctx.createGain();
+    const out = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (out) { out.pan.value = clamp(n.pan || 0, -0.9, 0.9); g.connect(out); out.connect(ch); } else g.connect(ch);
+    const send = ctx.createGain(); send.gain.value = clamp(n.rev ?? 0.3, 0, 0.9);
+    (out || g).connect(send); send.connect(N.melodyWetSend);
+    const rel = { pad: 1.2, drone: 1.4, bell: 1.0, chime: 1.2, 'fm-bell': 0.8, glass: 0.5 }[v] ?? 0.12;
+    const stopAt = when + dur + rel + 0.05;
+    const env = (a, s = 0.7) => {
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(amp, when + a);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp * s), when + Math.max(a + 0.01, dur));
+      g.gain.exponentialRampToValueAtTime(0.0001, when + dur + rel);
+    };
+    const osc = (type, f, dest) => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, when); o.connect(dest); o.start(when); o.stop(stopAt); return o; };
+    const lp = (fc, q = 0.8) => { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(clamp(fc, 80, 16000), when); f.Q.value = q; f.connect(g); return f; };
+    const bright = n.bright ?? 0.5;
+    if (v === 'fm-bell' || v === 'chime' || v === 'fm-brass') {
+      const mod = ctx.createOscillator(), mg = ctx.createGain();
+      mod.frequency.setValueAtTime(freq * (v === 'fm-brass' ? 1 : v === 'chime' ? 4.2 : 3.5), when);
+      const idx = freq * (v === 'fm-brass' ? 2.2 : 1 + 4 * bright);
+      mg.gain.setValueAtTime(idx, when);
+      mg.gain.exponentialRampToValueAtTime(Math.max(1, idx * 0.15), when + dur + rel);
+      mod.connect(mg);
+      const c = osc('sine', freq, g); mg.connect(c.frequency);
+      mod.start(when); mod.stop(stopAt);
+      env(v === 'fm-brass' ? 0.04 : 0.004, v === 'fm-brass' ? 0.7 : 0.25);
+    } else if (v === 'bell' || v === 'glass') {
+      osc('sine', freq, g); const h = ctx.createGain(); h.gain.value = 0.3 + 0.3 * bright; h.connect(g);
+      osc('sine', freq * (v === 'bell' ? 2.76 : 2), h);
+      env(0.005, 0.3);
+    } else if (v === 'pluck') {
+      const f = lp(freq * (3 + 5 * bright), 1.6);
+      f.frequency.exponentialRampToValueAtTime(Math.max(200, freq * 1.2), when + dur);
+      osc(this.cfg.episode === 'desert_oud' ? 'sawtooth' : 'triangle', freq, f);
+      env(0.006, 0.15);
+    } else if (v === 'bass' || v === 'pad' || v === 'saw' || v === 'drone') {
+      const f = lp(n.cutoff || (900 + 4000 * bright), v === 'bass' ? 1.4 : 0.9);
+      const det = v === 'pad' ? [-6, 0, 6] : v === 'saw' ? [-4, 4] : [0];
+      for (const d of det) { const o = osc(v === 'drone' ? 'triangle' : 'sawtooth', freq, f); o.detune.setValueAtTime(d, when); }
+      if (v === 'bass') osc('sine', freq / 2, g);
+      env(v === 'pad' ? 0.5 : v === 'drone' ? 0.9 : 0.01, v === 'pad' || v === 'drone' ? 0.85 : 0.6);
+    } else if (v === 'thud') {
+      const o = osc('sine', 90, g); o.frequency.exponentialRampToValueAtTime(38, when + 0.25);
+      env(0.003, 0.2);
+    } else if (v === 'tick') {
+      osc('square', 2400, lp(5000)); env(0.001, 0.1);
+    } else if (v === 'buzz') {
+      osc('square', freq, lp(1600, 2)); env(0.005, 0.8);
+    } else {
+      osc(v === 'square' ? 'square' : 'triangle', freq, lp(1200 + 5000 * bright));
+      env(0.008, 0.5);
+    }
   }
 
   stepBubbles() {
@@ -819,6 +746,7 @@ class SoundStudioEngine {
 
   onState(s) {
     this.state = s;
+    this.stateRecvAt = Date.now();
     this.updateContinuousNodes();
     const feed = s?.feed || [];
     if (!this.initializedFeed) {
@@ -835,7 +763,9 @@ class SoundStudioEngine {
         fresh.push(ev);
       }
     }
-    fresh.slice(0, 3).forEach((ev, i) => setTimeout(() => this.playAgentEvent(ev), i * 105));
+    // Event motifs (start/progress/done/failed/blocked/note, checks, phases) are voiced by
+    // composer.mjs inside the sliding schedule window; nothing to trigger here.
+    this.lastFresh = fresh.length;
     this.emit();
   }
 
@@ -997,11 +927,99 @@ class SoundStudioEngine {
     return count;
   }
 
+  // ---- Live recording: master bus -> MediaStreamAudioDestinationNode -> MediaRecorder ----
+
+  recMime() {
+    if (typeof MediaRecorder === 'undefined') return null;
+    for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg']) {
+      try { if (MediaRecorder.isTypeSupported(m)) return m; } catch { /* */ }
+    }
+    return null;
+  }
+
+  async startRecording() {
+    if (this.rec) return true;
+    const mime = this.recMime();
+    if (!mime) { this.recError = 'MediaRecorder with webm/ogg audio is not supported in this browser'; this.emit(); return false; }
+    if (!this.enabled) await this.toggleEnabled(true);
+    if (!this.ctx || !this.nodes) return false;
+    if (!this.nodes.recDest) { this.nodes.recDest = this.ctx.createMediaStreamDestination(); this.nodes.master.connect(this.nodes.recDest); }
+    const mr = new MediaRecorder(this.nodes.recDest.stream, { mimeType: mime, audioBitsPerSecond: 128000 });
+    const session = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36);
+    const rec = { mr, mime, chunks: [], bytes: 0, from: new Date(this.serverNow()).toISOString(), session: session.slice(0, 24), lastSaveAt: Date.now() };
+    this.rec = rec;
+    mr.ondataavailable = e => {
+      if (!e.data || !e.data.size) return;
+      rec.chunks.push(e.data); rec.bytes += e.data.size;
+      if (this.rec === rec && rec.bytes > 40 * 1024 * 1024) this.rotateRecording();
+      this.emit();
+    };
+    mr.start(10000);
+    this.recTimer = setInterval(() => this.uploadRecording(false), 5 * 60 * 1000);
+    this.recError = null;
+    this.emit();
+    return true;
+  }
+
+  recordingUrl(rec) {
+    const preset = this.cfg.episode + ' · ' + this.cfg.scale + ' · ' + this.cfg.root;
+    return '/api/songs?session=' + encodeURIComponent(rec.session) + '&from=' + encodeURIComponent(rec.from) +
+      '&to=' + encodeURIComponent(new Date(this.serverNow()).toISOString()) + '&preset=' + encodeURIComponent(preset);
+  }
+
+  async uploadRecording(final, rec = this.rec) {
+    if (!rec || !rec.chunks.length) return false;
+    const blob = new Blob(rec.chunks, { type: rec.mime.split(';')[0] });
+    try {
+      const r = await fetch(this.recordingUrl(rec), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+      rec.lastSaveAt = Date.now();
+      this.recSaved = r.ok ? new Date().toLocaleTimeString() : 'error ' + r.status;
+      if (r.ok) window.GanttSongs?.refresh();
+    } catch { this.recSaved = 'offline'; }
+    this.emit();
+    return true;
+  }
+
+  rotateRecording() {
+    const old = this.rec;
+    if (!old) return;
+    this.rec = null;
+    clearInterval(this.recTimer);
+    old.mr.onstop = () => { this.uploadRecording(true, old); this.startRecording(); };
+    try { old.mr.stop(); } catch { /* */ }
+  }
+
+  async stopRecording() {
+    const rec = this.rec;
+    if (!rec) return;
+    this.rec = null;
+    clearInterval(this.recTimer);
+    await new Promise(res => { rec.mr.onstop = res; try { rec.mr.stop(); } catch { res(); } });
+    await this.uploadRecording(true, rec);
+    this.emit();
+  }
+
+  flushRecordingOnPagehide() {
+    const rec = this.rec;
+    if (!rec || !rec.chunks.length) return;
+    try {
+      const blob = new Blob(rec.chunks, { type: rec.mime.split(';')[0] });
+      // sendBeacon carries the blob's type as Content-Type; large blobs may be refused by the browser,
+      // in which case the last 5-minute autosave stands.
+      navigator.sendBeacon?.(this.recordingUrl(rec), blob);
+    } catch { /* */ }
+  }
+
   getSnapshot() {
     return {
       enabled: this.enabled,
       cfg: this.cfg,
       running: this.runningCount(),
+      recording: !!this.rec,
+      recBytes: this.rec?.bytes || 0,
+      recSaved: this.recSaved || null,
+      recError: this.recError || null,
+      liveNotes: this.liveNoteCount || 0,
       effectiveBpm: this.effectiveBpm(),
       activityPct: Math.round(this.effectiveActivity() * 100),
       presets: this.presets,
@@ -1090,6 +1108,7 @@ class SoundStudioEngine {
           <span>EFF BPM <b id="ssEffBpm">--</b></span>
           <span>ACTIVITY <b id="ssAct">0%</b></span>
           <span>SCALE <b id="ssScaleNotes">--</b></span>
+          <span>COMPOSER NOTES <b id="ssNotes">0</b></span>
         </div>
         <div class="ss-actions">
           <button type="button" class="btn" id="ssPowerBtn">🔇 START AUDIO</button>
@@ -1262,6 +1281,7 @@ class SoundStudioEngine {
     setTxt('#ssValTempo', `${c.tempo} BPM`);
 
     setTxt('#ssRun', String(this.runningCount()));
+    setTxt('#ssNotes', String(this.liveNoteCount || 0));
     setTxt('#ssEffBpm', String(this.effectiveBpm()));
     setTxt('#ssAct', `${Math.round(this.effectiveActivity() * 100)}%`);
     const sc = SCALES[c.scale] || SCALES.lydian;
@@ -1323,8 +1343,63 @@ studio.EPISODES = EPISODES;
 studio.BUILTIN_PRESETS = BUILTIN_PRESETS;
 window.GanttSoundStudio = studio;
 
+// ---- Songs panel (out/songs list, render, record) ----
+const fmtBytes = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
+const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const songs = {
+  async refresh() {
+    const box = document.getElementById('songsList');
+    if (!box) return;
+    let data;
+    try { const r = await fetch('/api/songs', { cache: 'no-store' }); data = await r.json(); } catch { return; }
+    const st = document.getElementById('songsStatus');
+    if (st) st.textContent = data.rendering ? 'rendering…' : data.last ? (data.last.ok ? 'last render ' + data.last.file : 'render failed') : '';
+    const list = data.songs || [];
+    const key = list.map(s => s.name + s.mtime).join('|');
+    if (box._key === key) return;
+    box._key = key;
+    if (!list.length) { box.innerHTML = '<div class="empty"><b>No songs yet</b>Render the session or record live audio.</div>'; return; }
+    box.innerHTML = list.map(s => {
+      const m = s.meta || {};
+      const when = m.from && m.to ? new Date(m.from).toLocaleTimeString() + ' → ' + new Date(m.to).toLocaleTimeString() : new Date(s.mtime).toLocaleString();
+      return '<div class="song-row"><div class="song-h"><span class="badge ' + (s.kind === 'live' ? 'm-fable' : 'm-flash') + '">' + escH(s.kind) + '</span><b title="' + escH(s.name) + '">' + escH(s.name) + '</b><span class="song-sub">' + escH(fmtBytes(s.size)) + ' · ' + escH(when) + (m.preset ? ' · ' + escH(m.preset) : '') + '</span></div>' +
+        '<audio controls preload="none" src="' + escH(s.url) + '"></audio></div>';
+    }).join('');
+  },
+  async render() {
+    const st = document.getElementById('songsStatus');
+    if (st) st.textContent = 'starting render…';
+    try {
+      const r = await fetch('/api/songs/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes: 4 }) });
+      const d = await r.json();
+      if (st) st.textContent = d.ok ? 'rendering ' + d.file + '…' : d.busy ? 'render already running (queued)' : d.debounced ? 'debounced, retry in ' + Math.ceil(d.retryAfterMs / 1000) + 's' : (d.error || 'failed');
+    } catch { if (st) st.textContent = 'offline'; }
+    setTimeout(() => songs.refresh(), 4000);
+  },
+  bind() {
+    const rb = document.getElementById('songsRenderBtn');
+    const rec = document.getElementById('songsRecBtn');
+    if (rb && !rb._b) { rb._b = 1; rb.addEventListener('click', () => songs.render()); }
+    if (rec && !rec._b) {
+      rec._b = 1;
+      rec.addEventListener('click', () => (studio.rec ? studio.stopRecording() : studio.startRecording()));
+      studio.onChange(snap => {
+        rec.classList.toggle('on', snap.recording);
+        rec.textContent = snap.recording ? '■ STOP REC · ' + fmtBytes(snap.recBytes) : '● RECORD LIVE';
+        const st = document.getElementById('songsRecStatus');
+        if (st) st.textContent = snap.recError || (snap.recSaved ? 'saved ' + snap.recSaved : '');
+      });
+    }
+    songs.refresh();
+    setInterval(() => songs.refresh(), 15000);
+  },
+};
+window.GanttSongs = songs;
+addEventListener('pagehide', () => studio.flushRecordingOnPagehide());
+
 function init() {
   studio.bindUI();
+  songs.bind();
   if (window.__GANTT_LAST_STATE__) {
     studio.onState(window.__GANTT_LAST_STATE__);
   }
